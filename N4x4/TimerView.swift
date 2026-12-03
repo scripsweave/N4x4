@@ -1057,10 +1057,11 @@ struct MilestoneCelebrationView: View {
     }
 }
 
-private struct ConfettiView: View {
+struct ConfettiView: View {
     struct Piece: Identifiable {
         let id    = UUID()
         let color : Color
+        // Fractions stay distributed as a presenting sheet grows to its final width.
         let startX: CGFloat
         let endX  : CGFloat
         let size  : CGSize
@@ -1073,6 +1074,7 @@ private struct ConfettiView: View {
     @State private var pieces: [Piece] = []
     let width: CGFloat
     let height: CGFloat
+    var colors: [Color] = [.red, .orange, .yellow, .green, .cyan, .blue, .purple, .pink, .white]
 
     var body: some View {
         ZStack {
@@ -1081,19 +1083,18 @@ private struct ConfettiView: View {
                     .fill(p.color.opacity(0.85))
                     .frame(width: p.size.width, height: p.size.height)
                     .rotationEffect(.degrees(animate ? p.endRotation : 0))
-                    .position(x: animate ? p.endX : p.startX,
+                    .position(x: (animate ? p.endX : p.startX) * width,
                               y: animate ? height + 60 : -20)
                     .animation(.easeIn(duration: p.duration).delay(p.delay), value: animate)
             }
         }
         .onAppear {
             guard pieces.isEmpty else { return }
-            let colors: [Color] = [.red, .orange, .yellow, .green, .cyan, .blue, .purple, .pink, .white]
             pieces = (0..<60).map { _ in
                 Piece(
                     color:       colors.randomElement()!,
-                    startX:      CGFloat.random(in: 0...width),
-                    endX:        CGFloat.random(in: 0...width),
+                    startX:      CGFloat.random(in: 0...1),
+                    endX:        CGFloat.random(in: 0...1),
                     size:        CGSize(width: CGFloat.random(in: 6...14), height: CGFloat.random(in: 8...18)),
                     duration:    Double.random(in: 2.5...4.5),
                     delay:       Double.random(in: 0...1.8),

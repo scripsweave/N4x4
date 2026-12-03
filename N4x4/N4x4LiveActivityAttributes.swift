@@ -117,11 +117,12 @@ enum WorkoutPhase: String, Codable, Hashable {
 enum AppAppearance: String, CaseIterable, Identifiable {
     case standard
     case fall
+    case christmas
 
     static let storageKey = "appAppearanceRaw"
     init(storedValue: String?) { self = Self(rawValue: storedValue ?? "") ?? .standard }
     var id: String { rawValue }
-    var title: String { self == .fall ? "Fall Colors" : "Default" }
+    var title: String { self == .christmas ? "Christmas" : (self == .fall ? "Fall Colors" : "Default") }
 }
 
 extension EnvironmentValues {
@@ -130,25 +131,31 @@ extension EnvironmentValues {
 
 extension AppAppearance {
     var accent: Color {
-        self == .fall ? Color(red: 0.94, green: 0.61, blue: 0.35) : Color(red: 0.18, green: 0.52, blue: 1.0)
+        if self == .christmas { return Color(red: 0.94, green: 0.77, blue: 0.43) }
+        return self == .fall ? Color(red: 0.94, green: 0.61, blue: 0.35) : Color(red: 0.18, green: 0.52, blue: 1.0)
     }
     var workAccent: Color {
-        self == .fall ? Color(red: 1.0, green: 0.70, blue: 0.30) : Color(red: 1.0, green: 0.58, blue: 0.0)
+        if self == .christmas { return Color(red: 0.90, green: 0.35, blue: 0.42) }
+        return self == .fall ? Color(red: 1.0, green: 0.70, blue: 0.30) : Color(red: 1.0, green: 0.58, blue: 0.0)
     }
     var recoveryAccent: Color {
-        self == .fall ? Color(red: 0.85, green: 0.47, blue: 0.34) : Color(red: 0.20, green: 0.78, blue: 0.55)
+        if self == .christmas { return Color(red: 0.20, green: 0.64, blue: 0.44) }
+        return self == .fall ? Color(red: 0.85, green: 0.47, blue: 0.34) : Color(red: 0.20, green: 0.78, blue: 0.55)
     }
     var cooldownAccent: Color {
-        self == .fall ? Color(red: 0.87, green: 0.65, blue: 0.48) : Color(red: 0.20, green: 0.75, blue: 0.85)
+        if self == .christmas { return Color(red: 0.83, green: 0.93, blue: 0.94) }
+        return self == .fall ? Color(red: 0.87, green: 0.65, blue: 0.48) : Color(red: 0.20, green: 0.75, blue: 0.85)
     }
     var background: Color {
         self == .fall ? Color(red: 0.055, green: 0.035, blue: 0.030) : Color(red: 0.04, green: 0.04, blue: 0.05)
     }
     var surface: Color {
-        self == .fall ? Color(red: 0.12, green: 0.075, blue: 0.060) : Color(red: 0.09, green: 0.10, blue: 0.12)
+        if self == .christmas { return Color(red: 0.035, green: 0.09, blue: 0.07) }
+        return self == .fall ? Color(red: 0.12, green: 0.075, blue: 0.060) : Color(red: 0.09, green: 0.10, blue: 0.12)
     }
     var surfaceRaised: Color {
-        self == .fall ? Color(red: 0.18, green: 0.11, blue: 0.085) : Color(red: 0.13, green: 0.14, blue: 0.16)
+        if self == .christmas { return Color(red: 0.07, green: 0.14, blue: 0.11) }
+        return self == .fall ? Color(red: 0.18, green: 0.11, blue: 0.085) : Color(red: 0.13, green: 0.14, blue: 0.16)
     }
     var brandGlow: AngularGradient {
         AngularGradient(colors: [accent, workAccent, accent], center: .center,
@@ -166,5 +173,13 @@ extension WorkoutPhase {
         case .rest: return appearance.recoveryAccent
         case .cooldown: return appearance.cooldownAccent
         }
+    }
+}
+
+/// Decorative presentation policy, shared with tests; no timer/lifecycle mutations.
+enum ChristmasSurface {
+    case home, completion, activeInterval
+    func animates(appearance: AppAppearance, reduceMotion: Bool) -> Bool {
+        appearance == .christmas && !reduceMotion && self != .activeInterval
     }
 }

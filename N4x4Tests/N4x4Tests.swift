@@ -1,4 +1,6 @@
 import XCTest
+import SwiftUI
+import UIKit
 import UserNotifications
 import AVFoundation
 @testable import N4x4
@@ -2228,5 +2230,63 @@ extension AppearanceTests {
         XCTAssertEqual(vm.appearance, .standard)
         vm.reset()
         await vm.liveActivityTask?.value
+    }
+}
+
+extension AppearanceTests {
+    @MainActor func testChristmasStorageAndRoles() {
+        let vm = TimerViewModel()
+        vm.appearance = .christmas
+        XCTAssertEqual(TimerViewModel().appearance, .christmas)
+        for appearance in AppAppearance.allCases {
+            XCTAssertEqual(AppAppearance(storedValue: appearance.rawValue), appearance)
+            let roles = [appearance.accent, appearance.workAccent, appearance.recoveryAccent, appearance.cooldownAccent]
+            XCTAssertEqual(Set(roles).count, 4)
+        }
+        XCTAssertEqual(AppAppearance(storedValue: nil), .standard)
+        XCTAssertEqual(AppAppearance(storedValue: "unknown"), .standard)
+    }
+
+    func testChristmasMotionPolicy() {
+        for appearance in AppAppearance.allCases {
+            for surface in [ChristmasSurface.home, .completion, .activeInterval] {
+                XCTAssertFalse(surface.animates(appearance: appearance, reduceMotion: true))
+                XCTAssertEqual(surface.animates(appearance: appearance, reduceMotion: false),
+                               appearance == .christmas && surface != .activeInterval)
+            }
+        }
+    }
+
+    func testChristmasPreservesEveryHRZoneColor() {
+        for hr in [0, 100, 120, 160] {
+            var state = N4x4LiveActivityAttributes.ContentState(
+                intervalName: "Work", phase: .highIntensity, intervalEndTime: Date(),
+                isRunning: true, currentInterval: 1, totalIntervals: 4,
+                hrLow: 110, hrHigh: 130, currentHR: hr)
+            let original = state.liveHRColor
+            state.appearanceRaw = "christmas"
+            XCTAssertEqual(state.liveHRColor, original)
+        }
+    }
+}
+
+
+extension AppearanceTests {
+    func testChristmasAccentTextContrastOnSurfaces() {
+        func luminance(_ color: Color) -> Double {
+            var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+            UIColor(color).getRed(&r, green: &g, blue: &b, alpha: &a)
+            func linear(_ c: CGFloat) -> Double {
+                let c = Double(c)
+                return c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4)
+            }
+            return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b)
+        }
+        let theme = AppAppearance.christmas
+        for foreground in [theme.accent, theme.workAccent, theme.recoveryAccent, theme.cooldownAccent] {
+            for background in [theme.background, theme.surface, theme.surfaceRaised] {
+                XCTAssertGreaterThanOrEqual((luminance(foreground) + 0.05) / (luminance(background) + 0.05), 4.5)
+            }
+        }
     }
 }

@@ -483,12 +483,16 @@ struct DisplaySettingsView: View {
                     set: { viewModel.appearance = $0 }
                 )) {
                     ForEach(AppAppearance.allCases) { appearance in
-                        Text(appearance.title).tag(appearance)
+                        Label { Text(appearance.title) } icon: {
+                            Image(systemName: "circle.lefthalf.filled")
+                                .foregroundStyle(appearance.workAccent, appearance.recoveryAccent)
+                        }.tag(appearance)
                     }
                 }
                 .accessibilityIdentifier("Appearance")
+                .accessibilityValue(AppAppearance(storedValue: appearanceRaw).title)
             } footer: {
-                Text("Choose Default or warm Fall Colors. Your choice stays on until you change it. Heart-rate zone colors stay the same.")
+                Text("Choose Default, warm Fall Colors or festive Christmas. Your choice stays on until you change it. Heart-rate zone colors stay the same. Christmas snow respects Reduce Motion.")
             }
             Section(
                 footer: Text("Live Activity shows the interval countdown on the Lock Screen and Dynamic Island during a workout.")

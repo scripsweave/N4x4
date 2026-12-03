@@ -706,6 +706,7 @@ struct PostWorkoutSummaryRedesignView: View {
                 .padding(18)
                 .padding(.bottom, 28)
             }
+            .background { ChristmasDecoration(surface: .completion) }
             .background(Palette.background.ignoresSafeArea())
             .preferredColorScheme(.dark)
             .navigationTitle(viewModel.sessionEndedEarly ? "Workout Saved" : "Workout Complete")

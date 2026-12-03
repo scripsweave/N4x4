@@ -66,6 +66,36 @@ final class N4x4UITests: XCTestCase {
         app.terminate()
     }
 
+    func testChristmasSelectionPersistsAndCapturesScreens() {
+        let app = XCUIApplication()
+        app.launchArguments = reviewLaunchArguments + ["-numberOfIntervals", "1", "-warmupDuration", "0",
+                                                       "-highIntensityDuration", "8", "-cooldownEnabled", "NO"]
+        app.launch()
+        app.buttons["Settings"].tap()
+        let display = app.buttons["Display"]
+        reveal(display, in: app)
+        display.tap()
+        let picker = app.buttons["Appearance"]
+        picker.tap()
+        app.buttons["Christmas"].tap()
+        keepScreenshot("Christmas Settings", app: app)
+        app.terminate()
+        app.launch()
+        app.buttons["Settings"].tap()
+        if !picker.exists { reveal(display, in: app); display.tap() }
+        XCTAssertTrue((picker.label + " " + (picker.value as? String ?? "")).contains("Christmas"))
+        app.buttons["Home"].tap()
+        keepScreenshot("Christmas Home", app: app)
+        app.buttons["START"].tap()
+        XCTAssertTrue(app.buttons["PAUSE"].waitForExistence(timeout: 5))
+        keepScreenshot("Christmas Active workout", app: app)
+        XCTAssertTrue(app.staticTexts["Saved to History"].waitForExistence(timeout: 20))
+        // Capture after the sheet transition, while the short festive burst is visible.
+        Thread.sleep(forTimeInterval: 1)
+        keepScreenshot("Christmas Completion", app: app)
+        app.buttons["Done"].tap()
+    }
+
     func testAppearanceSelectionPersistsAndWorkoutKeepsState() {
         let app = XCUIApplication()
         app.launchArguments = reviewLaunchArguments + ["-warmupDuration", "0", "-highIntensityDuration", "240"]
@@ -112,7 +142,7 @@ final class N4x4UITests: XCTestCase {
             reveal(display, in: app)
             display.tap()
         }
-        XCTAssertTrue(picker.label.contains("Fall Colors"))
+        XCTAssertTrue((picker.label + " " + (picker.value as? String ?? "")).contains("Fall Colors"))
         picker.tap()
         app.buttons["Default"].tap()
         app.buttons["Home"].tap()

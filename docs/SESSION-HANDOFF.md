@@ -1,3 +1,9 @@
+# Current handoff — 3 December 2026
+
+**5.17 (57), local only:** Optional Christmas appearance. Read
+[the Christmas handoff](SESSION-HANDOFF-2026-12-03-CHRISTMAS.md) and
+[verification](CHRISTMAS-LOCAL-VERIFICATION.md). No push or submission.
+
 # N4x4 — Session Handoff
 
 > **5.15 submitted (2026-11-02): Watch HR reliability + diagnostics.**

@@ -389,6 +389,9 @@ struct HomeScreen: View {
 
     var body: some View {
         ZStack {
+            if viewModel.workoutStartDate == nil && !viewModel.isRunning {
+                ChristmasDecoration(surface: .home)
+            }
             if isBirthday {
                 BirthdaySkyView(controller: birthday)
             }
@@ -771,6 +774,11 @@ struct StartRingButton: View {
                 Text(title)
                     .font(.system(size: side * 0.115, weight: .heavy, design: .rounded))
                     .foregroundStyle(.white)
+            }
+            .overlay {
+                ChristmasRingGlint()
+                    .frame(width: side * 0.80, height: side * 0.80)
+                    .allowsHitTesting(false)
             }
             .contentShape(Circle())
         }
@@ -2196,5 +2204,74 @@ struct RedesignHistoryView: View {
         let m = modality.performanceMetric
         if m.localeConverted, viewModel.usesImperialUnits, let imp = m.imperialUnit { return imp }
         return m.unit
+    }
+}
+
+// MARK: - Christmas (iPhone decoration only)
+
+struct ChristmasDecoration: View {
+    @Environment(\.appAppearance) private var appearance
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
+    let surface: ChristmasSurface
+
+    var body: some View {
+        ZStack {
+            if appearance == .christmas && surface != .activeInterval {
+                if surface.animates(appearance: appearance, reduceMotion: reduceMotion) {
+                    TimelineView(.animation(minimumInterval: 1.0 / 24, paused: scenePhase != .active)) { timeline in
+                        Canvas { context, size in
+                            let time = timeline.date.timeIntervalSinceReferenceDate
+                            for index in 0..<38 {
+                                let seed = Double(index)
+                                let radius = 1.1 + Double(index % 4) * 0.55
+                                let x = (seed * 83.7).truncatingRemainder(dividingBy: max(1, size.width)) + sin(time * 0.28 + seed) * 14
+                                let y = (seed * 47.3 + time * (8 + Double(index % 5) * 2)).truncatingRemainder(dividingBy: max(1, size.height))
+                                let rect = CGRect(x: x, y: y, width: radius * 2, height: radius * 2)
+                                context.fill(Path(ellipseIn: rect), with: .color(.white.opacity(0.20 + Double(index % 4) * 0.12)))
+                            }
+                        }
+                    }
+                    if surface == .completion {
+                        GeometryReader { geometry in
+                            ConfettiView(width: geometry.size.width, height: geometry.size.height,
+                                         colors: [appearance.accent, appearance.workAccent, appearance.recoveryAccent])
+                                .frame(width: geometry.size.width, height: geometry.size.height)
+                        }
+                    }
+                } else {
+                    LinearGradient(colors: [appearance.cooldownAccent.opacity(0.12), .clear],
+                                   startPoint: .topLeading, endPoint: .bottomTrailing)
+                }
+            }
+        }
+        .clipped()
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+private struct ChristmasRingGlint: View {
+    @Environment(\.appAppearance) private var appearance
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
+
+    var body: some View {
+        if appearance == .christmas {
+            if reduceMotion {
+                Circle().stroke(appearance.cooldownAccent.opacity(0.25), lineWidth: 1).padding(5)
+            } else {
+                TimelineView(.animation(minimumInterval: 1.0 / 24, paused: scenePhase != .active)) { timeline in
+                    Circle()
+                        .trim(from: 0, to: 0.055)
+                        .stroke(LinearGradient(colors: [.clear, appearance.accent, .white.opacity(0.8), .clear],
+                                               startPoint: .leading, endPoint: .trailing),
+                                style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                        .padding(5)
+                        .rotationEffect(.degrees(timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 12) * 30))
+                        .shadow(color: appearance.accent.opacity(0.7), radius: 5)
+                }
+            }
+        }
     }
 }
