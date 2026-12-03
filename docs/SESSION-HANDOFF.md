@@ -1,8 +1,13 @@
-# Current handoff — 3 December 2026
+# Current handoff — 4 December 2026
 
 **5.17 (57), local only:** Optional Christmas appearance. Read
 [the Christmas handoff](SESSION-HANDOFF-2026-12-03-CHRISTMAS.md) and
 [verification](CHRISTMAS-LOCAL-VERIFICATION.md). No push or submission.
+
+**History UI test follow-up:** Reused fixture IDs collided with a persisted
+deletion tombstone on isolated reruns. The fixture now supplies its deletion
+state and a fixed UTC date; application code is unchanged. Read the
+[root-cause evidence and serial regression results](HISTORY-FIXTURE-ISOLATION-2026-12-04.md).
 
 # N4x4 — Session Handoff
 

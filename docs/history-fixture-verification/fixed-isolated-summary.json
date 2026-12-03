@@ -1,0 +1,37 @@
+{
+  "devicesAndConfigurations": [
+    {
+      "device": {
+        "architecture": "arm64",
+        "deviceId": "8220E986-20F3-4E21-85BA-74E3DAF5DE48",
+        "deviceName": "N4x4 Fall Colors Regression",
+        "modelName": "iPhone 17",
+        "osBuildNumber": "23F77",
+        "osVersion": "26.5",
+        "platform": "iOS Simulator"
+      },
+      "expectedFailures": 0,
+      "failedTests": 0,
+      "passedTests": 1,
+      "skippedTests": 0,
+      "testPlanConfiguration": {
+        "configurationId": "1",
+        "configurationName": "Test Scheme Action"
+      }
+    }
+  ],
+  "environmentDescription": "N4x4 \u00b7 Built with macOS 26.7.3",
+  "expectedFailures": 0,
+  "failedTests": 0,
+  "finishTime": 1796340000.151,
+  "passedTests": 1,
+  "result": "Passed",
+  "runtimeWarnings": [],
+  "skippedTests": 0,
+  "startTime": 1796339941.517,
+  "statistics": [],
+  "testFailures": [],
+  "title": "Test - N4x4",
+  "topInsights": [],
+  "totalTestCount": 1
+}

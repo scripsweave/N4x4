@@ -1,0 +1,46 @@
+{
+  "devicesAndConfigurations": [
+    {
+      "device": {
+        "architecture": "arm64",
+        "deviceId": "8220E986-20F3-4E21-85BA-74E3DAF5DE48",
+        "deviceName": "N4x4 Fall Colors Regression",
+        "modelName": "iPhone 17",
+        "osBuildNumber": "23F77",
+        "osVersion": "26.5",
+        "platform": "iOS Simulator"
+      },
+      "expectedFailures": 0,
+      "failedTests": 1,
+      "passedTests": 0,
+      "skippedTests": 0,
+      "testPlanConfiguration": {
+        "configurationId": "1",
+        "configurationName": "Test Scheme Action"
+      }
+    }
+  ],
+  "environmentDescription": "N4x4 \u00b7 Built with macOS 26.7.3",
+  "expectedFailures": 0,
+  "failedTests": 1,
+  "finishTime": 1796339792.245,
+  "passedTests": 0,
+  "result": "Failed",
+  "runtimeWarnings": [],
+  "skippedTests": 0,
+  "startTime": 1796339740.399,
+  "statistics": [],
+  "testFailures": [
+    {
+      "failureText": "failed - Could not fully reveal \"workout-22222222-2222-2222-2222-222222222222\" Button",
+      "targetName": "N4x4UITests",
+      "testIdentifier": 1,
+      "testIdentifierString": "N4x4UITests/testHistoryListsBothSameDayWorkoutsAndDeletesOnlySelectedSession()",
+      "testIdentifierURL": "test://com.apple.xcode/N4x4/N4x4UITests/N4x4UITests/testHistoryListsBothSameDayWorkoutsAndDeletesOnlySelectedSession",
+      "testName": "testHistoryListsBothSameDayWorkoutsAndDeletesOnlySelectedSession()"
+    }
+  ],
+  "title": "Test - N4x4",
+  "topInsights": [],
+  "totalTestCount": 1
+}

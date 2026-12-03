@@ -364,7 +364,7 @@ final class N4x4UITests: XCTestCase {
         let app = XCUIApplication()
         let firstID = "11111111-1111-1111-1111-111111111111"
         let secondID = "22222222-2222-2222-2222-222222222222"
-        let date = ISO8601DateFormatter().string(from: Date())
+        let date = "2026-11-15T12:00:00Z"
         let rows: [[String: Any]] = [
             ["id": firstID, "completedAt": date, "workoutType": "Run", "notes": "First workout"],
             ["id": secondID, "completedAt": date, "workoutType": "Cycle", "notes": "Second workout"]
@@ -373,7 +373,12 @@ final class N4x4UITests: XCTestCase {
         // NSArgumentDomain parses property-list values. Quote JSON as a string
         // or Foundation silently ignores the unquoted array-of-objects argument.
         let argument = String(decoding: try JSONEncoder().encode(json), as: UTF8.self)
-        app.launchArguments = reviewLaunchArguments + ["-workoutLogEntriesData", argument]
+        // This fixture reuses IDs and deletes secondID. A previous successful
+        // run leaves its deletion tombstone behind, so seed that input too.
+        // NSArgumentDomain's empty plist array overrides it for this test only.
+        app.launchArguments = reviewLaunchArguments + [
+            "-workoutLogEntriesData", argument, "-discardedPhoneWorkoutIDs", "()"
+        ]
         app.launch()
         app.buttons["History"].tap()
         let first = app.buttons["workout-\(firstID)"]
