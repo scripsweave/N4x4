@@ -86,6 +86,8 @@ final class N4x4UITests: XCTestCase {
         XCTAssertTrue((picker.label + " " + (picker.value as? String ?? "")).contains("Christmas"))
         app.buttons["Home"].tap()
         keepScreenshot("Christmas Home", app: app)
+        Thread.sleep(forTimeInterval: 1)
+        keepScreenshot("Christmas Home second frame", app: app)
         app.buttons["START"].tap()
         XCTAssertTrue(app.buttons["PAUSE"].waitForExistence(timeout: 5))
         keepScreenshot("Christmas Active workout", app: app)
@@ -93,6 +95,8 @@ final class N4x4UITests: XCTestCase {
         // Capture after the sheet transition, while the short festive burst is visible.
         Thread.sleep(forTimeInterval: 1)
         keepScreenshot("Christmas Completion", app: app)
+        Thread.sleep(forTimeInterval: 1)
+        keepScreenshot("Christmas Completion second frame", app: app)
         app.buttons["Done"].tap()
     }
 

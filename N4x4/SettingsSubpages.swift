@@ -475,6 +475,21 @@ struct DisplaySettingsView: View {
     @ObservedObject var viewModel: TimerViewModel
     @AppStorage(AppAppearance.storageKey) private var appearanceRaw = AppAppearance.standard.rawValue
 
+    // Native menu pickers flatten gradient symbol styles to their tint. A tiny
+    // original-rendering bitmap preserves all three colors in the menu and row.
+    private static let christmasSwatch: UIImage = {
+        let renderer = UIGraphicsImageRenderer(size: CGSize(width: 21, height: 21))
+        return renderer.image { context in
+            context.cgContext.addEllipse(in: CGRect(x: 0, y: 0, width: 21, height: 21))
+            context.cgContext.clip()
+            let theme = AppAppearance.christmas
+            for (index, color) in [theme.workAccent, theme.recoveryAccent, theme.accent].enumerated() {
+                context.cgContext.setFillColor(UIColor(color).cgColor)
+                context.cgContext.fill(CGRect(x: index * 7, y: 0, width: 7, height: 21))
+            }
+        }.withRenderingMode(.alwaysOriginal)
+    }()
+
     var body: some View {
         Form {
             Section {
@@ -484,8 +499,12 @@ struct DisplaySettingsView: View {
                 )) {
                     ForEach(AppAppearance.allCases) { appearance in
                         Label { Text(appearance.title) } icon: {
-                            Image(systemName: "circle.lefthalf.filled")
-                                .foregroundStyle(appearance.workAccent, appearance.recoveryAccent)
+                            if appearance == .christmas {
+                                Image(uiImage: Self.christmasSwatch).renderingMode(.original)
+                            } else {
+                                Image(systemName: "circle.lefthalf.filled")
+                                    .foregroundStyle(appearance.workAccent, appearance.recoveryAccent)
+                            }
                         }.tag(appearance)
                     }
                 }

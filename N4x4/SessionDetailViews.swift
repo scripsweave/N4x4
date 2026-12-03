@@ -682,6 +682,9 @@ struct PostWorkoutSummaryRedesignView: View {
                     hero
                     if let id = viewModel.completedWorkoutEntryID {
                         WorkoutHealthSaveView(viewModel: viewModel, id: id)
+                            // Its quaternary fill is translucent: supply an opaque base
+                            // so background snow cannot show through the card or links.
+                            .background(Palette.surface, in: RoundedRectangle(cornerRadius: 16))
                     }
 
                     workoutTypeSection

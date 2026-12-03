@@ -770,14 +770,14 @@ struct StartRingButton: View {
                       glow: AnyShapeStyle(appearance.brandGlow),
                       glowColor: appearance.workAccent,
                       reflectLeft: appearance.workAccent,
-                      reflectRight: appearance.accent) {
+                      reflectRight: appearance == .christmas ? appearance.recoveryAccent : appearance.accent) {
                 Text(title)
                     .font(.system(size: side * 0.115, weight: .heavy, design: .rounded))
                     .foregroundStyle(.white)
             }
             .overlay {
-                ChristmasRingGlint()
-                    .frame(width: side * 0.80, height: side * 0.80)
+                ChristmasRingLights()
+                    .frame(width: side, height: side)
                     .allowsHitTesting(false)
             }
             .contentShape(Circle())
@@ -2222,13 +2222,25 @@ struct ChristmasDecoration: View {
                     TimelineView(.animation(minimumInterval: 1.0 / 24, paused: scenePhase != .active)) { timeline in
                         Canvas { context, size in
                             let time = timeline.date.timeIntervalSinceReferenceDate
-                            for index in 0..<38 {
+                            // Three bounded depth layers: 26 far, 18 middle, 8 near.
+                            for index in 0..<52 {
                                 let seed = Double(index)
-                                let radius = 1.1 + Double(index % 4) * 0.55
-                                let x = (seed * 83.7).truncatingRemainder(dividingBy: max(1, size.width)) + sin(time * 0.28 + seed) * 14
-                                let y = (seed * 47.3 + time * (8 + Double(index % 5) * 2)).truncatingRemainder(dividingBy: max(1, size.height))
-                                let rect = CGRect(x: x, y: y, width: radius * 2, height: radius * 2)
-                                context.fill(Path(ellipseIn: rect), with: .color(.white.opacity(0.20 + Double(index % 4) * 0.12)))
+                                let depth = index < 26 ? 0 : (index < 44 ? 1 : 2)
+                                let radius = [0.8, 1.65, 3.2][depth] + Double(index % 3) * 0.25
+                                let speed = [5.0, 10.0, 16.0][depth]
+                                let opacity = [0.34, 0.64, 0.42][depth]
+                                let x = (seed * 83.7).truncatingRemainder(dividingBy: max(1, size.width)) + sin(time * 0.22 + seed) * (8 + Double(depth) * 5)
+                                let y = (seed * 47.3 + time * speed).truncatingRemainder(dividingBy: max(1, size.height))
+                                let point = CGPoint(x: x, y: y)
+                                let haloRadius = radius * (depth == 2 ? 3.5 : 2.5)
+                                let halo = CGRect(x: x - haloRadius, y: y - haloRadius, width: haloRadius * 2, height: haloRadius * 2)
+                                context.fill(Path(ellipseIn: halo), with: .radialGradient(
+                                    Gradient(colors: [appearance.cooldownAccent.opacity(opacity * 0.65), .clear]),
+                                    center: point, startRadius: 0, endRadius: haloRadius))
+                                let core = CGRect(x: x - radius, y: y - radius, width: radius * 2, height: radius * 2)
+                                context.fill(Path(ellipseIn: core), with: .radialGradient(
+                                    Gradient(colors: [.white.opacity(opacity), appearance.cooldownAccent.opacity(opacity * 0.25), .clear]),
+                                    center: point, startRadius: 0, endRadius: radius))
                             }
                         }
                     }
@@ -2251,7 +2263,7 @@ struct ChristmasDecoration: View {
     }
 }
 
-private struct ChristmasRingGlint: View {
+private struct ChristmasRingLights: View {
     @Environment(\.appAppearance) private var appearance
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
@@ -2259,19 +2271,36 @@ private struct ChristmasRingGlint: View {
     var body: some View {
         if appearance == .christmas {
             if reduceMotion {
-                Circle().stroke(appearance.cooldownAccent.opacity(0.25), lineWidth: 1).padding(5)
+                lights(at: 0, animated: false)
             } else {
                 TimelineView(.animation(minimumInterval: 1.0 / 24, paused: scenePhase != .active)) { timeline in
-                    Circle()
-                        .trim(from: 0, to: 0.055)
-                        .stroke(LinearGradient(colors: [.clear, appearance.accent, .white.opacity(0.8), .clear],
-                                               startPoint: .leading, endPoint: .trailing),
-                                style: StrokeStyle(lineWidth: 3, lineCap: .round))
-                        .padding(5)
-                        .rotationEffect(.degrees(timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 12) * 30))
-                        .shadow(color: appearance.accent.opacity(0.7), radius: 5)
+                    lights(at: timeline.date.timeIntervalSinceReferenceDate, animated: true)
                 }
             }
         }
+    }
+
+    private func lights(at time: TimeInterval, animated: Bool) -> some View {
+        Canvas { context, size in
+            let center = CGPoint(x: size.width / 2, y: size.height / 2)
+            let radius = min(size.width, size.height) * 0.385
+            let colors = [appearance.workAccent, appearance.accent, appearance.recoveryAccent,
+                          Color(red: 1, green: 0.96, blue: 0.84)]
+            for index in 0..<16 {
+                let angle = Double(index) * .pi / 8 - .pi / 2
+                let point = CGPoint(x: center.x + cos(angle) * radius, y: center.y + sin(angle) * radius)
+                let glow = animated ? 0.72 + 0.28 * sin(time * 1.35 + Double(index) * 1.7) : 0.9
+                let color = colors[index % colors.count]
+                let halo = CGRect(x: point.x - 10, y: point.y - 10, width: 20, height: 20)
+                context.fill(Path(ellipseIn: halo), with: .radialGradient(
+                    Gradient(colors: [color.opacity(glow * 0.85), .clear]),
+                    center: point, startRadius: 1, endRadius: 10))
+                let bulb = CGRect(x: point.x - 2.8, y: point.y - 2.8, width: 5.6, height: 5.6)
+                context.fill(Path(ellipseIn: bulb), with: .color(color.opacity(glow)))
+                let glint = CGRect(x: point.x - 1.1, y: point.y - 1.5, width: 2, height: 2)
+                context.fill(Path(ellipseIn: glint), with: .color(.white.opacity(glow)))
+            }
+        }
+        .accessibilityHidden(true)
     }
 }

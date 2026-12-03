@@ -1,11 +1,62 @@
 # Christmas — local verification, 3 December 2026
 
+## Dazzle iteration (after independent screenshot review)
+
+The home ring now has cranberry/evergreen sections with narrow warm-gold
+highlights, 16 alternating cranberry/gold/evergreen/warm-white bulbs with
+phase-offset twinkling, and cranberry/evergreen reflections. Bulbs remain
+static with Reduce Motion; Watch gets the shared gradient only. The Settings
+swatch now has three distinct cranberry/evergreen/gold stripes.
+
+Snow is 52 bounded particles in three depth layers (26 far, 18 middle, 8 near),
+with frost-white radial glow and gentle horizontal sway. The completion
+Apple Health card used a translucent quaternary fill: background flakes were
+visible through it, including behind its links. An opaque rounded backing now
+blocks those flakes without placing snow above any content.
+
+This iteration runs the **entire unit and UI suites**, not just the two
+appearance scenarios. All screenshots are refreshed, including Home and
+completion pairs approximately one second apart.
+
+
 Branch `feature/christmas-appearance`, base `a3cc6f6`. Local only: no push, tag,
 App Store submission or upload. Xcode 27.1 (27A9275), macOS 26.7.3.
 All commands explicitly used `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`
 because the system default selects Command Line Tools.
 
-## Final results
+## Dazzle iteration results
+
+- Full suite: `/tmp/christmas-dazzle-tests.xcresult` — **330 passed, 0 failed,
+  0 skipped: 304 unit tests + all 26 UI tests**.
+- `/tmp/christmas-dazzle-release.xcresult` — unsigned Release succeeded,
+  zero build errors/warnings, phone + Watch + Live Activity, all 5.17 (57).
+- Full-run screenshot review found the native Picker flattened its gradient
+  SF Symbol swatch to platform blue. The final swatch is a cached 21-point
+  in-memory bitmap with original rendering (no bundled asset/dependency).
+  Its focused persistence/capture rerun is
+  `/tmp/christmas-dazzle-swatch-tests.xcresult`; its rebuilt unsigned Release
+  is `/tmp/christmas-dazzle-final-release.xcresult`. The focused run passed
+  **1 test, 0 failed, 0 skipped**; the final Release rebuild succeeded with
+  **0 errors and 0 warnings**. This is the only app-code
+  change after the full suite. Settings capture is refreshed from that rerun.
+
+### Frame comparison: snow remains behind the Health card
+
+Full-run Home captures are **1.160 seconds** apart; completion captures are
+**1.133 seconds** apart. `frame-comparison.json` records pixel-coordinate ROIs:
+
+- Health card interior, including both links: `(100,950)–(1100,1380)` —
+  **0 changed pixels, maximum channel difference 0** across 430,000 pixels.
+- Completion background gutter: **753 changed pixels** (animation continues).
+- Home hero/ring region: **64,677 changed pixels** (snow/twinkle continue).
+
+An AppKit bitmap comparison asserted that the card remained identical while
+both animation regions changed. The exported PNGs are untouched simulator
+captures. Visual inspection confirms flakes are cut off by the opaque card,
+cranberry/evergreen ring and reflections, 16 bulbs, layered frost, and a clean
+active interval screen. Watch has the static three-color palette only.
+
+## Initial implementation results (superseded by iteration results below)
 
 - `/tmp/christmas-final.xcresult`: **306 passed, 0 failed, 0 skipped** —
   all **304 unit tests**, Christmas persistence/natural completion UI flow and
@@ -26,13 +77,13 @@ Accent text contrast against the lightest Christmas surface is respectively
 9.95, 4.65, 5.13 and 13.30 to 1. A unit test checks all four roles against all
 three surfaces at the AA 4.5:1 threshold. Existing neutral text is unchanged.
 
-Snow uses a bounded 38-flake Canvas at at most 24 fps. Position derives from
-absolute time (no accumulating particles or frame delta). Snow/glint timelines
+Snow uses a bounded 52-flake Canvas at at most 24 fps. Position derives from
+absolute time (no accumulating particles or frame delta). Snow/bulb timelines
 pause outside active scene phase. Views are decorative and ignore hit testing
 and accessibility. Only idle Home and completion instantiate snowfall; the
 active and paused interval screen never does. Completion reuses the existing
 finite confetti animation with three festive colors. Reduce Motion constructs
-static frost instead of any festive timeline or confetti. Watch and Live
+static frost and static bulbs instead of any festive timeline or confetti. Watch and Live
 Activity compile only the shared palette, with no particle implementation.
 
 ## Commands and evidence
@@ -44,14 +95,11 @@ export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 xcodebuild test -project N4x4.xcodeproj -scheme N4x4 \
   -destination 'platform=iOS Simulator,id=8220E986-20F3-4E21-85BA-74E3DAF5DE48' \
   -parallel-testing-enabled NO -derivedDataPath /tmp/n4x4-christmas-build \
-  -resultBundlePath /tmp/christmas-final.xcresult \
-  -only-testing:N4x4Tests \
-  -only-testing:N4x4UITests/N4x4UITests/testChristmasSelectionPersistsAndCapturesScreens \
-  -only-testing:N4x4UITests/N4x4UITests/testAppearanceSelectionPersistsAndWorkoutKeepsState \
+  -resultBundlePath /tmp/christmas-dazzle-tests.xcresult \
   CODE_SIGNING_ALLOWED=NO
 xcodebuild build -project N4x4.xcodeproj -scheme N4x4 -configuration Release \
   -destination 'generic/platform=iOS' -derivedDataPath /tmp/n4x4-christmas-release \
-  -resultBundlePath /tmp/christmas-final-release.xcresult CODE_SIGNING_ALLOWED=NO
+  -resultBundlePath /tmp/christmas-dazzle-release.xcresult CODE_SIGNING_ALLOWED=NO
 ```
 
 The Release scheme builds the iPhone app, embedded Watch app and Live Activity.
@@ -86,8 +134,8 @@ expands. The final run above verifies that change and supplies all phone capture
 ## Screenshots and limitations
 
 Screenshots are real simulator captures in `christmas-verification/`:
-`home.png`, `settings.png`, `active-workout.png`, `completion.png`, and
-`watch-home.png`. Phone captures use a deliberately short eight-second,
+`home.png`, `home-second-frame.png`, `settings.png`, `active-workout.png`,
+`completion.png`, `completion-second-frame.png`, and `watch-home.png`. Phone captures use a deliberately short eight-second,
 one-work-interval fixture to exercise natural completion. The Watch uses existing DEBUG `-demoState home` and
 `-appAppearanceRaw christmas`; no physical Watch or HR sensor is claimed.
 
@@ -95,8 +143,8 @@ Physical WatchConnectivity delivery, Lock Screen/Dynamic Island presentation,
 energy measurements and real-device animation performance remain hardware
 checks. Frame rate and particle count are bounded by design; no Instruments
 CPU/energy measurement was performed. Reduce Motion gating is unit tested;
-no full VoiceOver or Dynamic Type audit is claimed. Native picker selection
-text remains platform blue, consistent with the earlier Fall implementation.
+no full VoiceOver or Dynamic Type audit is claimed. The final native picker preserves its three-color swatch using an original-rendering
+image rather than relying on gradient symbol styles.
 The requested November Fall handoff filename is absent from the base checkout.
 
 ## Changed files
@@ -114,7 +162,8 @@ The requested November Fall handoff filename is absent from the base checkout.
 - This verification document, `SESSION-HANDOFF-2026-12-03-CHRISTMAS.md`,
   `SESSION-HANDOFF.md`, and `christmas-verification/` evidence.
 
-Final visual review: Home snow is visible and the glint follows the chrome rim;
+Initial visual review (before independent review found Health card bleed-through):
+Home snow is visible and the glint follows the chrome rim;
 the active workout has no snowfall; the settled completion screen shows snow
 and a distributed gold/red/green burst behind readable content. Settings shows
 Christmas and its swatch, and the 40 mm Watch shows the shared palette without

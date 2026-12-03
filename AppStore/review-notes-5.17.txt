@@ -1,7 +1,7 @@
 N4x4 is an interval-training timer with spoken workout coaching and live heart-rate feedback. No account or login is required.
 
 New in 5.17 (optional appearance; no new permissions or background modes):
-Open Settings > Display > Appearance and select Christmas. Home and workout accents become gold, cranberry, evergreen and frost. On iPhone, gentle snow appears behind idle Home and workout completion; the start ring glints and completion has a short festive confetti burst. Active interval screens have no snow. Accessibility Reduce Motion replaces these animations with static frost. Watch and Live Activities use the palette only. The selection persists until changed back to Default; no date-based switching occurs. The phone sends the choice to the paired Watch and Live Activity. Heart-rate zone status colors and workout behavior are unchanged.
+Open Settings > Display > Appearance and select Christmas. Home and workout accents become gold, cranberry, evergreen and frost. On iPhone, gentle snow appears behind idle Home and workout completion; the start ring carries softly twinkling festive lights and completion has a short festive confetti burst. Active interval screens have no snow. Accessibility Reduce Motion replaces these animations with static frost and static lights. Watch and Live Activities use the palette only. The selection persists until changed back to Default; no date-based switching occurs. The phone sends the choice to the paired Watch and Live Activity. Heart-rate zone status colors and workout behavior are unchanged.
 Physical iPhone/Watch hardware is required for live heart rate; the Simulator cannot produce it.
 
 Background Bluetooth (Guideline 2.5.4):

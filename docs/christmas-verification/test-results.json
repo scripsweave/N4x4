@@ -1,7 +1,7 @@
 {
   "result": "Passed",
-  "totalTestCount": 306,
-  "passedTests": 306,
+  "totalTestCount": 330,
+  "passedTests": 330,
   "failedTests": 0,
   "skippedTests": 0,
   "devicesAndConfigurations": [
@@ -17,7 +17,7 @@
       },
       "expectedFailures": 0,
       "failedTests": 0,
-      "passedTests": 306,
+      "passedTests": 333,
       "skippedTests": 0,
       "testPlanConfiguration": {
         "configurationId": "1",

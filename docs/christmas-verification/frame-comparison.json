@@ -1,0 +1,34 @@
+{
+  "completion_background_gutter" : {
+    "max_channel_difference" : 195,
+    "pixels_changed" : 753,
+    "region_xyxy" : [
+      0,
+      400,
+      45,
+      1900
+    ]
+  },
+  "completion_frame_interval_seconds" : 1.1329998970031738,
+  "health_card_interior_including_links" : {
+    "max_channel_difference" : 0,
+    "pixels_changed" : 0,
+    "region_xyxy" : [
+      100,
+      950,
+      1100,
+      1380
+    ]
+  },
+  "home_frame_interval_seconds" : 1.1599998474121094,
+  "home_hero" : {
+    "max_channel_difference" : 181,
+    "pixels_changed" : 64677,
+    "region_xyxy" : [
+      150,
+      450,
+      1050,
+      1430
+    ]
+  }
+}

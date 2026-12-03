@@ -158,7 +158,19 @@ extension AppAppearance {
         return self == .fall ? Color(red: 0.18, green: 0.11, blue: 0.085) : Color(red: 0.13, green: 0.14, blue: 0.16)
     }
     var brandGlow: AngularGradient {
-        AngularGradient(colors: [accent, workAccent, accent], center: .center,
+        if self == .christmas {
+            return AngularGradient(stops: [
+                .init(color: workAccent, location: 0),
+                .init(color: workAccent, location: 0.20),
+                .init(color: accent, location: 0.25),
+                .init(color: recoveryAccent, location: 0.30),
+                .init(color: recoveryAccent, location: 0.70),
+                .init(color: accent, location: 0.75),
+                .init(color: workAccent, location: 0.80),
+                .init(color: workAccent, location: 1)
+            ], center: .center, startAngle: .degrees(90), endAngle: .degrees(450))
+        }
+        return AngularGradient(colors: [accent, workAccent, accent], center: .center,
                         startAngle: .degrees(90), endAngle: .degrees(450))
     }
     init(payload: [String: Any]) { self.init(storedValue: payload[Self.storageKey] as? String) }
