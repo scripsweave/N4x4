@@ -361,39 +361,66 @@ struct HomeScreen: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     private var showVO2Card: Bool { viewModel.healthKitEnabled }
 
-    // 2 August easter egg (see BirthdayEasterEgg.swift).
+    // 2 August easter egg (see BirthdayEasterEgg.swift) and 24–26 December
+    // Royal Gilded Ruby ornament easter egg (see ChristmasEasterEgg.swift).
     @Environment(\.scenePhase) private var scenePhase
     @StateObject private var birthday = BirthdayShowController()
+    @StateObject private var christmas = ChristmasShowController()
     /// Bumped by `significantTimeChangeNotification` (fires at local midnight,
-    /// and on time-zone/clock changes) so the date check flips live even if
+    /// and on time-zone/clock changes) so the date checks flip live even if
     /// the app sits open or suspended across midnight.
     @State private var dayFlipTick = 0
     /// True after the Guide easter egg's one-shot flag was consumed —
     /// birthday mode for the rest of this app session only. The persisted
     /// flag is already cleared, so the next launch is normal again.
     @State private var birthdayOneShot = false
+    @State private var christmasOneShot = false
 
     /// 2 August for everyone, plus the user's own birthday once HealthKit has
     /// given us one (`BirthdayEasterEgg.isCelebrationDay`).
     private var isBirthday: Bool {
-        birthdayOneShot || BirthdayEasterEgg.isCelebrationDay()
+        let _ = dayFlipTick
+        return birthdayOneShot || BirthdayEasterEgg.isCelebrationDay()
     }
 
-    private func activateBirthdayIfDue() {
+    /// 24–26 December for everyone, regardless of the user's Settings appearance.
+    /// Yields to `isBirthday` if a user's own birthday falls on those dates.
+    private var isChristmasCelebration: Bool {
+        let _ = dayFlipTick
+        guard !isBirthday else { return false }
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-christmasEasterEgg") {
+            return true
+        }
+        #endif
+        return christmasOneShot || ChristmasEasterEgg.isCelebrationDay()
+    }
+
+    private func activateCelebrationIfDue() {
         // A freshly armed one-shot (Guide → Advanced → hold the last tile) is an
         // explicit "show me now", so it skips the arrival cooldown.
-        let armed = BirthdayEasterEgg.consumeOneShot()
-        if armed { birthdayOneShot = true }
-        if isBirthday { birthday.beginShow(force: armed) }
+        let armedBirthday = BirthdayEasterEgg.consumeOneShot()
+        if armedBirthday { birthdayOneShot = true }
+        if isBirthday {
+            birthday.beginShow(force: armedBirthday)
+            return
+        }
+        let armedChristmas = ChristmasEasterEgg.consumeOneShot()
+        if armedChristmas { christmasOneShot = true }
+        if isChristmasCelebration {
+            christmas.beginShow(force: armedChristmas)
+        }
     }
 
     var body: some View {
         ZStack {
-            if viewModel.workoutStartDate == nil && !viewModel.isRunning {
+            if viewModel.workoutStartDate == nil && !viewModel.isRunning && !isChristmasCelebration {
                 ChristmasDecoration(surface: .home)
             }
             if isBirthday {
                 BirthdaySkyView(controller: birthday)
+            } else if isChristmasCelebration {
+                ChristmasSkyView(controller: christmas)
             }
             homeContent
             if isBirthday {
@@ -401,33 +428,45 @@ struct HomeScreen: View {
                 // stop dead at the edge of the content
                 BirthdayLightSpillView(controller: birthday)
                 BirthdayMessageView(controller: birthday)
+            } else if isChristmasCelebration {
+                ChristmasLightSpillView(controller: christmas)
+                ChristmasMessageView(controller: christmas)
             }
         }
         .coordinateSpace(name: "birthdayHome")
         .onPreferenceChange(BirthdayBallFrameKey.self) { birthday.ballFrame = $0 }
-        // Any tap sparks a firework (simultaneous, so controls still work);
+        .onPreferenceChange(ChristmasOrnamentFrameKey.self) { christmas.ornamentFrame = $0 }
+        // Any tap sparks a firework / starburst (simultaneous, so controls still work);
         // the opening show replays on every arrival at Home that day.
         .simultaneousGesture(
             SpatialTapGesture(coordinateSpace: .named("birthdayHome"))
                 .onEnded { value in
-                    guard isBirthday else { return }
-                    birthday.engine.launch(at: value.location)
+                    if isBirthday {
+                        birthday.engine.launch(at: value.location)
+                    } else if isChristmasCelebration {
+                        christmas.engine.launch(at: value.location)
+                    }
                 }
         )
-        .onAppear { activateBirthdayIfDue() }
+        .onAppear { activateCelebrationIfDue() }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
-                activateBirthdayIfDue()
+                activateCelebrationIfDue()
             } else {
                 // the spin rumble is a looping haptic player — never leave it
                 // running into the background
                 birthday.suspend()
+                christmas.suspend()
             }
         }
         .onReceive(NotificationCenter.default.publisher(
             for: UIApplication.significantTimeChangeNotification)) { _ in
-            dayFlipTick += 1   // invalidates Home so isBirthday re-evaluates
-            if BirthdayEasterEgg.isTheDay() { birthday.beginShow() }
+            dayFlipTick += 1   // invalidates Home so date-gated eggs re-evaluate
+            if BirthdayEasterEgg.isCelebrationDay() {
+                birthday.beginShow()
+            } else if ChristmasEasterEgg.isCelebrationDay() {
+                christmas.beginShow()
+            }
         }
     }
 
@@ -505,6 +544,12 @@ struct HomeScreen: View {
             DiscoBallStartButton(side: side, controller: birthday) { viewModel.startTimer() }
                 .background(GeometryReader { geo in
                     Color.clear.preference(key: BirthdayBallFrameKey.self,
+                                           value: geo.frame(in: .named("birthdayHome")))
+                })
+        } else if isChristmasCelebration {
+            ChristmasOrnamentStartButton(side: side, controller: christmas) { viewModel.startTimer() }
+                .background(GeometryReader { geo in
+                    Color.clear.preference(key: ChristmasOrnamentFrameKey.self,
                                            value: geo.frame(in: .named("birthdayHome")))
                 })
         } else {

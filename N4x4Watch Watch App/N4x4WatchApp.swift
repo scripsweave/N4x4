@@ -14,7 +14,7 @@ import WatchKit
 @main
 struct N4x4WatchApp: App {
 
-    @AppStorage(AppAppearance.storageKey) private var appearanceRaw = AppAppearance.standard.rawValue
+    @AppStorage(AppAppearance.storageKey) private var appearanceRaw = ""
     @StateObject private var sessionManager = WatchSessionManager()
     @StateObject private var workoutManager = WorkoutManager()
     /// DEBUG-only layout/screenshot mode

@@ -642,7 +642,7 @@ class TimerViewModel: ObservableObject {
     }
 
     @Published private var appearanceRevision = 0
-    @AppStorage(AppAppearance.storageKey) private var appearanceRaw = AppAppearance.standard.rawValue {
+    @AppStorage(AppAppearance.storageKey) private var appearanceRaw = "" {
         didSet {
             appearanceRevision += 1
             updateLiveActivity(isRunning: isRunning)
@@ -2910,7 +2910,7 @@ class TimerViewModel: ObservableObject {
         tenSecondVoicePromptsEnabled = true
         confirmSkipCooldown = true
         confirmSkipOtherIntervals = false
-        appearance = .standard
+        appearanceRaw = ""
         preventSleep = true
         hapticsEnabled = true
         liveActivitiesEnabled = true
@@ -3759,6 +3759,7 @@ class TimerViewModel: ObservableObject {
             // thing that stops the easter egg being missed entirely.
             if self.notificationPermissionState == .granted {
                 BirthdayEasterEgg.scheduleMorningNudges()
+                ChristmasEasterEgg.scheduleMorningNudge()
             }
         }
 

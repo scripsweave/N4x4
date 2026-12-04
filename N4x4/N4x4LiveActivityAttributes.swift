@@ -53,7 +53,9 @@ extension N4x4LiveActivityAttributes.ContentState {
         now...max(now, intervalEndTime)
     }
 
-    var appearance: AppAppearance { AppAppearance(storedValue: appearanceRaw) }
+    var appearance: AppAppearance {
+        AppAppearance(rawValue: appearanceRaw ?? "") ?? .standard
+    }
     var phaseColor: Color { phase.color(appearance: appearance) }
 
     /// Whether a live heart rate is currently streaming.
@@ -120,7 +122,26 @@ enum AppAppearance: String, CaseIterable, Identifiable {
     case christmas
 
     static let storageKey = "appAppearanceRaw"
-    init(storedValue: String?) { self = Self(rawValue: storedValue ?? "") ?? .standard }
+
+    /// Christmas is the seasonal default during December (Gregorian, local time)
+    /// when the user has not explicitly saved a preference.
+    static func isDecember(on date: Date = Date(), timeZone: TimeZone = .current) -> Bool {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        return calendar.component(.month, from: date) == 12
+    }
+
+    static func seasonalDefault(on date: Date = Date(), timeZone: TimeZone = .current) -> AppAppearance {
+        isDecember(on: date, timeZone: timeZone) ? .christmas : .standard
+    }
+
+    init(storedValue: String?, on date: Date = Date(), timeZone: TimeZone = .current) {
+        if let storedValue, !storedValue.isEmpty {
+            self = Self(rawValue: storedValue) ?? .standard
+        } else {
+            self = Self.seasonalDefault(on: date, timeZone: timeZone)
+        }
+    }
     var id: String { rawValue }
     var title: String { self == .christmas ? "Christmas" : (self == .fall ? "Fall Colors" : "Default") }
 }
@@ -173,7 +194,9 @@ extension AppAppearance {
         return AngularGradient(colors: [accent, workAccent, accent], center: .center,
                         startAngle: .degrees(90), endAngle: .degrees(450))
     }
-    init(payload: [String: Any]) { self.init(storedValue: payload[Self.storageKey] as? String) }
+    init(payload: [String: Any]) {
+        self = Self(rawValue: payload[Self.storageKey] as? String ?? "") ?? .standard
+    }
 }
 
 extension WorkoutPhase {

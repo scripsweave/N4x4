@@ -55,9 +55,10 @@ final class OnboardingFlowViewModel: ObservableObject {
 }
 
 struct ContentView: View {
-    @AppStorage(AppAppearance.storageKey) private var appearanceRaw = AppAppearance.standard.rawValue
+    @AppStorage(AppAppearance.storageKey) private var appearanceRaw = ""
     @StateObject var viewModel = TimerViewModel()
     @AppStorage("hasCompletedOnboarding") private var hasCompletedOnboarding = false
+    @State private var calendarDayTick = 0
 
     /// Flip to false to fall back to the legacy single-screen `TimerView`.
     /// The redesign lives entirely in HomeWorkoutRedesign.swift, so rollback is
@@ -73,8 +74,13 @@ struct ContentView: View {
     }
 
     var body: some View {
+        let _ = calendarDayTick
         root
             .environment(\.appAppearance, AppAppearance(storedValue: appearanceRaw))
+            .onReceive(NotificationCenter.default.publisher(
+                for: UIApplication.significantTimeChangeNotification)) { _ in
+                calendarDayTick += 1
+            }
             .fullScreenCover(isPresented: .constant(!hasCompletedOnboarding)) {
                 OnboardingView(
                     timerViewModel: viewModel,

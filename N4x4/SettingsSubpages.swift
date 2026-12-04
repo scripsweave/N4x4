@@ -473,7 +473,7 @@ struct VO2GoalSettingsView: View {
 
 struct DisplaySettingsView: View {
     @ObservedObject var viewModel: TimerViewModel
-    @AppStorage(AppAppearance.storageKey) private var appearanceRaw = AppAppearance.standard.rawValue
+    @AppStorage(AppAppearance.storageKey) private var appearanceRaw = ""
 
     // Native menu pickers flatten gradient symbol styles to their tint. A tiny
     // original-rendering bitmap preserves all three colors in the menu and row.
@@ -511,7 +511,7 @@ struct DisplaySettingsView: View {
                 .accessibilityIdentifier("Appearance")
                 .accessibilityValue(AppAppearance(storedValue: appearanceRaw).title)
             } footer: {
-                Text("Choose Default, warm Fall Colors or festive Christmas. Your choice stays on until you change it. Heart-rate zone colors stay the same. Christmas snow respects Reduce Motion.")
+                Text("Christmas is the default in December — switch to Default or Fall Colors anytime. Your choice stays on until you change it. Heart-rate zone colors stay the same. Christmas snow respects Reduce Motion.")
             }
             Section(
                 footer: Text("Live Activity shows the interval countdown on the Lock Screen and Dynamic Island during a workout.")

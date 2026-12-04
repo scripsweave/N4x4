@@ -152,7 +152,8 @@ struct TipsView: View {
                         case .exercise:
                             exerciseContent
                         case .beginner:
-                            tipsList(beginnerTips, accent: TipsMode.beginner.accentColor)
+                            tipsList(beginnerTips, accent: TipsMode.beginner.accentColor,
+                                     secretTileAction: armChristmasOneShot)
                         case .advanced:
                             tipsList(advancedTips, accent: TipsMode.advanced.accentColor,
                                      secretTileAction: armBirthdayOneShot)
@@ -451,6 +452,15 @@ struct TipsView: View {
     /// visit to Home, once. No visible UI — a success haptic is the only tell.
     private func armBirthdayOneShot() {
         BirthdayEasterEgg.armOneShot()
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+    }
+
+    /// Hidden trigger for the 24–26 December easter egg (ChristmasActivation.swift):
+    /// a 2 s press on the last Beginner tile arms the Royal Gilded Ruby ornament
+    /// for the next visit to Home, once. No visible UI — a success haptic is the
+    /// only tell.
+    private func armChristmasOneShot() {
+        ChristmasEasterEgg.armOneShot()
         UINotificationFeedbackGenerator().notificationOccurred(.success)
     }
 

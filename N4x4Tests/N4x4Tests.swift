@@ -2137,10 +2137,11 @@ final class AppearanceTests: XCTestCase {
     }
 
     @MainActor func testDefaultAndUnknownStoredValueKeepCurrentAppearance() {
-        XCTAssertEqual(TimerViewModel().appearance, .standard)
+        let expectedDefault = AppAppearance.seasonalDefault()
+        XCTAssertEqual(TimerViewModel().appearance, expectedDefault)
         UserDefaults.standard.set("future-theme", forKey: AppAppearance.storageKey)
         XCTAssertEqual(TimerViewModel().appearance, .standard)
-        XCTAssertEqual(AppAppearance(storedValue: nil), .standard)
+        XCTAssertEqual(AppAppearance(storedValue: nil), expectedDefault)
         XCTAssertEqual(AppAppearance(storedValue: "future-theme"), .standard)
     }
 
@@ -2210,7 +2211,7 @@ extension AppearanceTests {
         vm.liveActivitiesEnabled = true
         vm.startTimer()
         let activity = try XCTUnwrap(provider.stored.last)
-        XCTAssertEqual(activity.states.last?.appearance, .standard)
+        XCTAssertEqual(activity.states.last?.appearance, AppAppearance.seasonalDefault())
         vm.stopTimer()
         await vm.liveActivityTask?.value
         let workoutID = vm.activeWorkoutID
@@ -2227,7 +2228,7 @@ extension AppearanceTests {
         XCTAssertEqual(activity.states.last?.appearance, .standard)
         vm.appearance = .fall
         vm.resetSettingsToDefaults()
-        XCTAssertEqual(vm.appearance, .standard)
+        XCTAssertEqual(vm.appearance, AppAppearance.seasonalDefault())
         vm.reset()
         await vm.liveActivityTask?.value
     }
@@ -2243,7 +2244,7 @@ extension AppearanceTests {
             let roles = [appearance.accent, appearance.workAccent, appearance.recoveryAccent, appearance.cooldownAccent]
             XCTAssertEqual(Set(roles).count, 4)
         }
-        XCTAssertEqual(AppAppearance(storedValue: nil), .standard)
+        XCTAssertEqual(AppAppearance(storedValue: nil), AppAppearance.seasonalDefault())
         XCTAssertEqual(AppAppearance(storedValue: "unknown"), .standard)
     }
 
