@@ -1,6 +1,16 @@
 # App Store submissions
 
-**Latest submission (2026-11-02):** `AppStore/submit.sh 5.15 55 --submit`
+**Latest submission (2026-12-26):** `AppStore/submit.sh 5.19 59 --submit`
+verified **WAITING_FOR_REVIEW** and **AFTER_APPROVAL** at 11:39 CET. Cloud
+**59** (run `d6a1784d-b20c-4724-b929-59e53d1c5df2`) passed all four actions for
+`784e09d5e0a5e215b3cf665543c0b84e81cdc325` / `v5.19`. The draft
+(`ac2b6149-97bb-4d32-a34f-5083c42f9006`) was created first so its review notes
+and video could be set before submission; the video is COMPLETE and its MD5
+matches the private copy. Listing and 16 screenshots unchanged. **5.18 remains
+live until approval.** Shipped without a physical-device check. See the
+[5.19 handoff](../docs/SESSION-HANDOFF-2026-12-26-RELEASE-5.19.md).
+
+**Earlier submission (2026-11-02):** `AppStore/submit.sh 5.15 55 --submit`
 verified **WAITING_FOR_REVIEW** and **AFTER_APPROVAL** at 03:42 CET;
 independent verification confirmed it at 02:42:42 UTC. Cloud **55** (run
 `adb5da6b-138b-48e8-a613-77943feffb4e`) passed all four actions and

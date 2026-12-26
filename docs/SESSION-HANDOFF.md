@@ -1,6 +1,6 @@
 # Current handoff — 26 December 2026
 
-**5.19 (59), release authorized:** Interface clarity and accessibility. Read
+**5.19 (59), submitted, WAITING_FOR_REVIEW as of 11:39 CET:** Interface clarity and accessibility. Read
 [the 5.19 handoff](SESSION-HANDOFF-2026-12-26-RELEASE-5.19.md).
 5.18 (58) was verified READY_FOR_DISTRIBUTION before the bump.
 
