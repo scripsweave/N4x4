@@ -481,11 +481,55 @@ final class N4x4Tests: XCTestCase {
 
         flow.next() // basics
         flow.next() // modality
+        flow.next() // experience
         flow.next() // age
-        flow.next() // vo2Goal
         flow.next() // reminderDay
 
         XCTAssertEqual(flow.currentStep, .reminderDay)
+    }
+
+    func testOnboardingSkipsStepsThatNoLongerApply() {
+        let flow = OnboardingFlowViewModel()
+        XCTAssertFalse(flow.steps.contains(.vo2Goal), "No Health, no VO₂ trend to set a goal on")
+        flow.go(to: .audioMode)
+        flow.notificationsHandled = true
+        flow.next()
+        XCTAssertEqual(flow.currentStep, .health)
+        flow.back()
+        XCTAssertEqual(flow.currentStep, .audioMode)
+        flow.next()
+        flow.healthConnected = true
+        flow.next()
+        XCTAssertEqual(flow.currentStep, .vo2Goal)
+        flow.go(to: .launch)
+        XCTAssertEqual(flow.progressText, "\(flow.steps.count) of \(flow.steps.count)")
+    }
+
+    func testHeartRateReadinessOnlyClaimsWhatIsKnown() {
+        func resolve(live: String? = nil, bpm: Double? = nil,
+                     monitor: BluetoothHeartRateManager.MonitorState = .idle, name: String? = nil,
+                     watch: TimerViewModel.WatchConnectionStatus = .noWatchPaired,
+                     airPods: Bool = false) -> HeartRateReadiness {
+            .resolve(liveSource: live, bpm: bpm, monitor: monitor, monitorName: name,
+                     watch: watch, airPodsEnabled: airPods)
+        }
+        XCTAssertEqual(resolve(), .missing)
+        XCTAssertEqual(resolve(watch: .appNotInstalled), .missing)
+        XCTAssertEqual(resolve(live: "Polar", bpm: 71, watch: .connected), .live(source: "Polar", bpm: 71))
+        XCTAssertEqual(resolve(monitor: .connected(name: "Polar"), name: "Polar"), .connected(name: "Polar"))
+        XCTAssertEqual(resolve(monitor: .unavailable(.poweredOff), name: "Polar"), .problem(message: "Bluetooth is off"))
+        XCTAssertEqual(resolve(monitor: .searching(name: "Polar"), name: "Polar"),
+                       .expected(source: "Polar", detail: "Waiting for monitor"))
+        // An absent strap doesn't hide a Watch that can do the job.
+        XCTAssertEqual(resolve(monitor: .searching(name: "Polar"), name: "Polar", watch: .notReachable),
+                       .expected(source: "Apple Watch", detail: "Open N4x4 on your Watch"))
+    }
+
+    func testSessionComparisonText() {
+        XCTAssertNil(SessionComparison.text(current: 70, previous: nil))
+        XCTAssertEqual(SessionComparison.text(current: 70, previous: 62), "8 points more time in zone than last time (62%)")
+        XCTAssertEqual(SessionComparison.text(current: 50, previous: 62), "12 points less time in zone than last time (62%)")
+        XCTAssertEqual(SessionComparison.text(current: 62, previous: 62), "Same time in zone as last time (62%)")
     }
 
     func testWorkoutReminderModeDefaultsToWeeklyWeekday() {

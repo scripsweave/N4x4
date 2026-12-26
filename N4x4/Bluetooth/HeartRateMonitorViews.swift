@@ -484,6 +484,8 @@ struct MonitorPairingCompact: View {
                                 .font(.caption)
                                 .foregroundStyle(.white.opacity(0.75))
                         }
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
                         Spacer()
                         Image(systemName: "plus.circle")
                             .foregroundStyle(.white)

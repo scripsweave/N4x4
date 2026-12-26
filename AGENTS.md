@@ -649,3 +649,26 @@ To verify:
 - Live Activity countdowns must use `ContentState.countdownRange(at:)`.
   `Date.now...intervalEndTime` crashes the extension when it renders stale state
   after that end time. Test past, current and future boundaries.
+
+## Interface state rules (5.19+)
+
+- **A minimized workout never shows START.** Home's ring becomes the live
+  countdown and only navigates back; it must not call `startTimer()`, which
+  would resume a paused workout or repeat the cue.
+- **The phone zone bar is neutral.** Orange/red/green belong only to the
+  reading's status (`HRZoneStatus.tint`). The target segment is white and turns
+  green in zone. Don't bring back per-zone colours: an orange "too low" number
+  matched the orange target.
+- **Zone colour is instant, cue words wait 3 s** (`HRZoneBar.shownCue`), so a
+  reading on the boundary doesn't alternate SLOW DOWN / IN ZONE. Interval
+  changes and lost readings update the words immediately.
+- **`HeartRateReadiness` reports only known state.** It must never scan,
+  connect or request permission. Watch "not reachable" is normal while idle.
+- **Onboarding steps are filtered** (`OnboardingFlowViewModel.steps`): use
+  `next()`/`back()`, never raw-value arithmetic.
+- **UI tests pass `-disableSeasonalShows`** (DEBUG). Without it every test that
+  taps START fails on 2 August and 24–26 December.
+- **Use text styles, not `.system(size:)`, for text.** Fixed sizes are only for
+  icons, chart axes, ring contents and the rendered share card.
+- **Two-pane layouts need regular width and non-compact height.** A Pro Max in
+  landscape is regular width but only about 440 pt tall.

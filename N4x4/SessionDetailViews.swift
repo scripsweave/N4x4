@@ -243,6 +243,16 @@ struct InZoneRing: View {
     }
 }
 
+/// Plain-language "how did today compare" line for the summary.
+enum SessionComparison {
+    static func text(current: Int?, previous: Int?) -> String? {
+        guard let current, let previous else { return nil }
+        let delta = current - previous
+        if delta == 0 { return "Same time in zone as last time (\(previous)%)" }
+        return "\(abs(delta)) \(abs(delta) == 1 ? "point" : "points") \(delta > 0 ? "more" : "less") time in zone than last time (\(previous)%)"
+    }
+}
+
 // MARK: - Interval pager
 
 /// Swipeable per-interval cards. `editableWorkFields` switches on the
@@ -256,10 +266,14 @@ struct IntervalPager: View {
     var savedPerformances: [IntervalPerformance]? = nil
     var modality: TrainingModality? = nil
     @ObservedObject var viewModel: TimerViewModel
+    @State private var page = 0
+    /// Measured card heights. A paged TabView needs an explicit height; a fixed
+    /// one left large gaps round short cards and clipped large text.
+    @State private var heights: [Int: CGFloat] = [:]
 
     var body: some View {
-        TabView {
-            ForEach(Array(series.spans.enumerated()), id: \.offset) { _, span in
+        TabView(selection: $page) {
+            ForEach(Array(series.spans.enumerated()), id: \.offset) { index, span in
                 IntervalCard(series: series, span: span,
                              ghostSpanSamples: ghostSamples(for: span),
                              editableWorkFields: editableWorkFields,
@@ -267,12 +281,17 @@ struct IntervalPager: View {
                              modality: modality,
                              viewModel: viewModel)
                     .padding(.horizontal, 4)
-                    .padding(.bottom, 30) // page dots
+                    .padding(.bottom, series.spans.count > 1 ? 44 : 0) // page dots
+                    .fixedSize(horizontal: false, vertical: true)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { heights[index] = $0 }
+                    .frame(maxHeight: .infinity, alignment: .top)
+                    .tag(index)
             }
         }
         .tabViewStyle(.page(indexDisplayMode: .automatic))
         .indexViewStyle(.page(backgroundDisplayMode: .always))
-        .frame(height: editableWorkFields ? 400 : 330)
+        .frame(height: heights[page] ?? 330)
+        .animation(.easeOut(duration: 0.2), value: page)
     }
 
     /// The matching work interval from the ghost session, time-shifted onto
@@ -302,6 +321,7 @@ struct IntervalCard: View {
     let savedPerformance: IntervalPerformance?
     let modality: TrainingModality?
     @ObservedObject var viewModel: TimerViewModel
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     private var spanSamples: [HeartRateSeries.Sample] { series.samples(in: span) }
     private var avgBPM: Int? {
@@ -326,13 +346,13 @@ struct IntervalCard: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Text(SessionChartModel.spanTitle(span))
-                    .font(.system(size: 13, weight: .heavy))
+                    .font(.system(.footnote, weight: .heavy))
                     .foregroundStyle(accent)
                     .tracking(1)
                 Spacer()
                 if span.hasTarget {
                     Text("TARGET \(span.targetLo)–\(span.targetHi)")
-                        .font(.system(size: 11, weight: .semibold))
+                        .font(.system(.caption2, weight: .semibold))
                         .foregroundStyle(Palette.textTertiary)
                         .tracking(0.5)
                 }
@@ -340,7 +360,9 @@ struct IntervalCard: View {
 
             intervalChart
 
-            HStack(spacing: 14) {
+            let stats = dynamicTypeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10)) : AnyLayout(HStackLayout(spacing: 14))
+            stats {
                 if let inZone {
                     InZoneRing(pct: inZone)
                 }
@@ -356,7 +378,7 @@ struct IntervalCard: View {
                 if ghostSpanSamples != nil {
                     stat("GHOST", "last", tint: Palette.textTertiary)
                 }
-                Spacer()
+                Spacer(minLength: 0)
             }
 
             if let index = draftIndex {
@@ -430,13 +452,13 @@ struct IntervalCard: View {
     }
 
     private func stat(_ label: String, _ value: String, tint: Color = Palette.textPrimary) -> some View {
-        VStack(spacing: 2) {
+        VStack(alignment: dynamicTypeSize.isAccessibilitySize ? .leading : .center, spacing: 2) {
             Text(value)
-                .font(.system(size: 17, weight: .heavy, design: .rounded))
+                .font(.system(.body, design: .rounded, weight: .heavy))
                 .foregroundStyle(tint)
                 .monospacedDigit()
             Text(label)
-                .font(.system(size: 9, weight: .bold))
+                .font(.system(.caption2, weight: .bold))
                 .foregroundStyle(Palette.textTertiary)
                 .tracking(0.5)
         }
@@ -447,7 +469,7 @@ struct IntervalCard: View {
         VStack(spacing: 8) {
             HStack {
                 Text(viewModel.currentPerformanceMetric.label)
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.system(.caption, weight: .semibold))
                     .foregroundStyle(Palette.textSecondary)
                 Spacer()
                 TextField("—", value: Binding(
@@ -467,7 +489,7 @@ struct IntervalCard: View {
                     .frame(maxWidth: 76)
                     .foregroundStyle(Palette.textPrimary)
                 Text(viewModel.currentPerformanceUnit)
-                    .font(.system(size: 11))
+                    .font(.system(.caption2))
                     .foregroundStyle(Palette.textTertiary)
             }
             TextField("Note — settings, how it felt…", text: Binding(
@@ -481,7 +503,7 @@ struct IntervalCard: View {
                     }
                 }
             ))
-            .font(.system(size: 13))
+            .font(.system(.footnote))
             .foregroundStyle(Palette.textPrimary)
         }
         .padding(10)
@@ -498,17 +520,17 @@ struct IntervalCard: View {
                 let display = viewModel.displayValue(value, for: modality)
                 HStack {
                     Text(metric.label)
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(.system(.caption, weight: .semibold))
                         .foregroundStyle(Palette.textSecondary)
                     Spacer()
                     Text("\(display, specifier: "%.1f") \(unit)")
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.system(.footnote, weight: .semibold))
                         .foregroundStyle(Palette.textPrimary)
                 }
             }
             if let note = saved.note, !note.isEmpty {
                 Text(note)
-                    .font(.system(size: 13))
+                    .font(.system(.footnote))
                     .foregroundStyle(Palette.textSecondary)
             }
         }
@@ -525,9 +547,12 @@ struct SessionHeroStats: View {
     let avg: Int?
     let max: Int?
     let inZonePct: Int?
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        HStack(spacing: 10) {
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
+        layout {
             chip(icon: "clock.fill", value: duration, label: "TOTAL", tint: Palette.electricBlue)
             if let avg { chip(icon: "heart.fill", value: "\(avg)", label: "AVG BPM", tint: Palette.recovery) }
             if let max { chip(icon: "flame.fill", value: "\(max)", label: "PEAK", tint: Palette.danger) }
@@ -541,13 +566,13 @@ struct SessionHeroStats: View {
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(tint)
             Text(value)
-                .font(.system(size: 18, weight: .heavy, design: .rounded))
+                .font(.system(.title3, design: .rounded, weight: .heavy))
                 .foregroundStyle(Palette.textPrimary)
                 .monospacedDigit()
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
             Text(label)
-                .font(.system(size: 8, weight: .bold))
+                .font(.system(.caption2, weight: .bold))
                 .foregroundStyle(Palette.textTertiary)
                 .tracking(0.5)
         }
@@ -680,15 +705,6 @@ struct PostWorkoutSummaryRedesignView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     hero
-                    if let id = viewModel.completedWorkoutEntryID {
-                        WorkoutHealthSaveView(viewModel: viewModel, id: id)
-                            // Its quaternary fill is translucent: supply an opaque base
-                            // so background snow cannot show through the card or links.
-                            .background(Palette.surface, in: RoundedRectangle(cornerRadius: 16))
-                    }
-
-                    workoutTypeSection
-
                     if let series {
                         sectionTitle("SESSION")
                         SessionStripChart(series: series)
@@ -704,7 +720,14 @@ struct PostWorkoutSummaryRedesignView: View {
                         noSeriesNote
                     }
 
+                    workoutTypeSection
                     logSection
+                    if let id = viewModel.completedWorkoutEntryID {
+                        WorkoutHealthSaveView(viewModel: viewModel, id: id)
+                            // Its quaternary fill is translucent: supply an opaque base
+                            // so background snow cannot show through the card or links.
+                            .background(Palette.surface, in: RoundedRectangle(cornerRadius: 16))
+                    }
                 }
                 .padding(18)
                 .padding(.bottom, 28)
@@ -762,13 +785,13 @@ struct PostWorkoutSummaryRedesignView: View {
                     .foregroundStyle(Palette.recovery)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(viewModel.sessionEndedEarly ? "Workout ended early" : "Norwegian 4×4 complete")
-                        .font(.system(size: 19, weight: .heavy, design: .rounded))
+                        .font(.system(.title3, design: .rounded, weight: .heavy))
                         .foregroundStyle(Palette.textPrimary)
                     Text(Date.now, style: .date)
-                        .font(.system(size: 12))
+                        .font(.system(.caption))
                         .foregroundStyle(Palette.textSecondary)
                     Text(viewModel.hasPendingWorkoutSave ? "Waiting to save" : "Saved to History")
-                        .font(.system(size: 12, weight: .medium))
+                        .font(.system(.caption, weight: .medium))
                         .foregroundStyle(Palette.recovery)
                 }
                 Spacer()
@@ -779,7 +802,27 @@ struct PostWorkoutSummaryRedesignView: View {
                 max: summary?.maxBPM,
                 inZonePct: summary?.workInZonePct
             )
+            if let comparisonText {
+                Label(comparisonText, systemImage: "arrow.left.arrow.right")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Palette.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("session-comparison")
+            }
         }
+    }
+
+    /// Latest earlier session on the same modality that recorded heart rate.
+    private var previousEntry: WorkoutLogEntry? {
+        let modality = viewModel.selectedWorkoutType.trainingModality
+        return viewModel.workoutLogEntries.first {
+            $0.id != viewModel.completedWorkoutEntryID && $0.modality == modality && $0.hrSummary != nil
+        }
+    }
+
+    private var comparisonText: String? {
+        SessionComparison.text(current: summary?.workInZonePct,
+                               previous: previousEntry?.hrSummary?.workInZonePct)
     }
 
     private var durationText: String {
@@ -791,7 +834,7 @@ struct PostWorkoutSummaryRedesignView: View {
             Image(systemName: "heart.slash")
                 .foregroundStyle(Palette.textTertiary)
             Text("No heart-rate stream this session — connect an Apple Watch, Garmin, or WHOOP to get interval charts here.")
-                .font(.system(size: 13))
+                .font(.system(.footnote))
                 .foregroundStyle(Palette.textSecondary)
         }
         .padding(14)
@@ -803,7 +846,7 @@ struct PostWorkoutSummaryRedesignView: View {
             sectionTitle("WORKOUT TYPE")
             HStack {
                 Text("Type")
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.system(.subheadline, weight: .semibold))
                     .foregroundStyle(Palette.textSecondary)
                 Spacer()
                 Picker("Type", selection: $viewModel.selectedWorkoutType) {
@@ -835,7 +878,7 @@ struct PostWorkoutSummaryRedesignView: View {
             TextField("Session notes (optional)", text: $viewModel.workoutNotesDraft, axis: .vertical)
                 .accessibilityIdentifier("workout-notes")
                 .lineLimit(2...4)
-                .font(.system(size: 14))
+                .font(.system(.subheadline))
                 .foregroundStyle(Palette.textPrimary)
                 .padding(14)
                 .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Palette.surface))
@@ -845,7 +888,7 @@ struct PostWorkoutSummaryRedesignView: View {
 
     private func sectionTitle(_ text: String) -> some View {
         Text(text)
-            .font(.system(size: 12, weight: .bold))
+            .font(.system(.caption, weight: .bold))
             .foregroundStyle(Palette.textSecondary)
             .tracking(1)
     }
@@ -853,11 +896,7 @@ struct PostWorkoutSummaryRedesignView: View {
     /// The most recent saved session on the same modality that has a series —
     /// its work intervals become dashed ghost lines for comparison.
     private func loadGhost() {
-        let modality = viewModel.selectedWorkoutType.trainingModality
-        guard let previous = viewModel.workoutLogEntries.first(where: {
-            $0.id != viewModel.completedWorkoutEntryID
-                && $0.modality == modality && $0.hrSummary != nil
-        }) else {
+        guard let previous = previousEntry else {
             ghost = nil
             return
         }
@@ -963,7 +1002,7 @@ struct SessionDetailSheet: View {
                                 LabeledContent("Recovery", value: mmss(breakdown.recoveryDuration))
                                 LabeledContent("Cooldown", value: breakdown.cooldownSkipped ? "Skipped" : mmss(breakdown.cooldownDuration))
                             }
-                            .font(.system(size: 14))
+                            .font(.system(.subheadline))
                             .foregroundStyle(Palette.textSecondary)
                         }
                         if let performances = entry.intervalPerformances, !performances.isEmpty {
@@ -971,20 +1010,20 @@ struct SessionDetailSheet: View {
                             ForEach(performances) { performance in
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text("Interval \(performance.intervalNumber)")
-                                        .font(.system(size: 14, weight: .semibold))
+                                        .font(.system(.subheadline, weight: .semibold))
                                     if let value = performance.primary {
                                         Text(savedPerformanceText(value))
                                     }
                                     if let note = performance.note, !note.isEmpty { Text(note) }
                                 }
-                                .font(.system(size: 13))
+                                .font(.system(.footnote))
                                 .foregroundStyle(Palette.textSecondary)
                             }
                         }
                         Text(entry.hrSummary == nil
                              ? "No heart-rate data was recorded for this session."
                              : "The heart-rate chart for this session is unavailable.")
-                            .font(.system(size: 13))
+                            .font(.system(.footnote))
                             .foregroundStyle(Palette.textSecondary)
                     }
 
@@ -1010,7 +1049,7 @@ struct SessionDetailSheet: View {
                     if !entry.notes.isEmpty {
                         sectionTitle("NOTES")
                         Text(entry.notes)
-                            .font(.system(size: 14))
+                            .font(.system(.subheadline))
                             .foregroundStyle(Palette.textSecondary)
                             .padding(14)
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -1043,7 +1082,7 @@ struct SessionDetailSheet: View {
 
     private func sectionTitle(_ text: String) -> some View {
         Text(text)
-            .font(.system(size: 12, weight: .bold))
+            .font(.system(.caption, weight: .bold))
             .foregroundStyle(Palette.textSecondary)
             .tracking(1)
     }

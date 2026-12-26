@@ -1,0 +1,9 @@
+Clearer workouts, from first launch to finish.
+
+• Know before you start: Home shows your heart-rate source and today's target BPM.
+• Paused looks paused: the ring dims and says so, with Resume front and center.
+• Minimize a workout and Home keeps showing your countdown. Tap it to go back.
+• Easier-to-read heart-rate zones: the target lights up green when you reach it, and push/ease cues no longer flicker at the edge of your zone.
+• New here? Setup now asks where you're starting and sets 2, 3 or 4 rounds to match.
+• Your results come first after a workout, with time in zone compared to last time.
+• Larger text and VoiceOver work better across History, the summary and the Guide.

@@ -103,7 +103,7 @@ struct WatchHomeView: View {
 
     private var planSummary: String {
         let mins = Int((state.planTotal / 60).rounded())
-        return "\(state.totalIntervals) intervals · ~\(mins) min"
+        return "\(state.totalIntervals) \(state.totalIntervals == 1 ? "interval" : "intervals") · ~\(mins) min"
     }
 }
 

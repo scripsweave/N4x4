@@ -5,12 +5,13 @@ final class OnboardingFlowViewModel: ObservableObject {
         case welcome
         case basics
         case modality
+        case experience
         case age
-        case vo2Goal
         case reminderDay
         case audioMode
         case notifications
         case health
+        case vo2Goal
         case heartRate
         case launch
 
@@ -19,6 +20,7 @@ final class OnboardingFlowViewModel: ObservableObject {
             case .welcome: return "Welcome to N4x4"
             case .basics: return "How it works"
             case .modality: return "Choose your exercise"
+            case .experience: return "Set your starting plan"
             case .age: return "Set your heart rate zones"
             case .vo2Goal: return "Set your VO₂ max goal"
             case .reminderDay: return "Pick your training days"
@@ -32,18 +34,33 @@ final class OnboardingFlowViewModel: ObservableObject {
     }
 
     @Published var currentStep: Step = .welcome
+    /// Saving training days already asked for notification permission, so the
+    /// standalone notifications step would only ask the same question again.
+    @Published var notificationsHandled = false
+    /// A VO₂ max goal is a line on the Health trend: pointless without Health.
+    @Published var healthConnected = false
+
+    var steps: [Step] {
+        Step.allCases.filter { step in
+            switch step {
+            case .notifications: return !notificationsHandled
+            case .vo2Goal: return healthConnected
+            default: return true
+            }
+        }
+    }
 
     var progressText: String {
-        "\(currentStep.rawValue + 1) of \(Step.allCases.count)"
+        "\((steps.firstIndex(of: currentStep) ?? 0) + 1) of \(steps.count)"
     }
 
     func next() {
-        guard let nextStep = Step(rawValue: currentStep.rawValue + 1) else { return }
+        guard let nextStep = steps.first(where: { $0.rawValue > currentStep.rawValue }) else { return }
         currentStep = nextStep
     }
 
     func back() {
-        guard let previousStep = Step(rawValue: currentStep.rawValue - 1) else { return }
+        guard let previousStep = steps.last(where: { $0.rawValue < currentStep.rawValue }) else { return }
         currentStep = previousStep
     }
 
@@ -52,6 +69,35 @@ final class OnboardingFlowViewModel: ObservableObject {
     }
 
     var isLastStep: Bool { currentStep == .launch }
+}
+
+/// Starting point offered during onboarding. The protocol is always 4 × 4 min;
+/// only the number of rounds changes, matching the Guide's build-up advice.
+enum StartingExperience: CaseIterable, Identifiable {
+    case new, some, experienced
+
+    var id: Self { self }
+    var intervals: Int {
+        switch self {
+        case .new: return 2
+        case .some: return 3
+        case .experienced: return 4
+        }
+    }
+    var title: String {
+        switch self {
+        case .new: return "New to intervals"
+        case .some: return "Some interval training"
+        case .experienced: return "Comfortable with hard intervals"
+        }
+    }
+    var icon: String {
+        switch self {
+        case .new: return "figure.walk"
+        case .some: return "figure.run"
+        case .experienced: return "bolt.fill"
+        }
+    }
 }
 
 struct ContentView: View {
@@ -99,6 +145,7 @@ private struct OnboardingView: View {
     @ObservedObject var timerViewModel: TimerViewModel
     @StateObject private var flow = OnboardingFlowViewModel()
     @State private var isRequestingNotificationPermission = false
+    @State private var experience: StartingExperience?
     @Environment(\.dismiss) private var dismiss
 
     let onComplete: () -> Void
@@ -148,6 +195,8 @@ private struct OnboardingView: View {
                                 basicsCard
                             case .modality:
                                 modalityCard
+                            case .experience:
+                                experienceCard
                             case .age:
                                 ageCard
                             case .audioMode:
@@ -158,7 +207,7 @@ private struct OnboardingView: View {
                                     title: "Get interval cues + comeback reminders",
                                     body: "We'll alert you when each interval changes and can send gentle reminder nudges so momentum never fades.",
                                     primaryTitle: "Enable Notifications",
-                                    secondaryTitle: "Not now",
+                                    secondaryTitle: "Skip",
                                     primaryAction: requestNotifications,
                                     secondaryAction: flow.next
                                 )
@@ -170,7 +219,7 @@ private struct OnboardingView: View {
                                     title: "Connect to Apple Health",
                                     body: "Automatically save your N4x4 workouts to Apple Health and track your VO₂ max over time. Great for seeing your cardio fitness gains.",
                                     primaryTitle: "Connect & Log Workouts",
-                                    secondaryTitle: "Maybe later",
+                                    secondaryTitle: "Skip",
                                     primaryAction: requestHealth,
                                     secondaryAction: flow.next
                                 )
@@ -184,7 +233,7 @@ private struct OnboardingView: View {
                                     title: "Let's crush workout #1",
                                     body: "Everything's ready. Start your first guided interval session now.",
                                     primaryTitle: "Start First Workout",
-                                    secondaryTitle: "Finish",
+                                    secondaryTitle: "Go to Home",
                                     primaryAction: {
                                         onStartWorkout()
                                         dismiss()
@@ -204,8 +253,14 @@ private struct OnboardingView: View {
                     .frame(minHeight: geometry.size.height)
                 }
                 .scrollBounceBehavior(.basedOnSize)
+                // Each step starts at its top instead of inheriting the last
+                // step's scroll offset.
+                .id(flow.currentStep)
+                .transition(.opacity)
             }
         }
+        .animation(.easeOut(duration: 0.2), value: flow.currentStep)
+        .onAppear { flow.healthConnected = timerViewModel.healthKitEnabled }
     }
 
     private func onboardingCard(icon: String, title: String, subtitle: String) -> some View {
@@ -217,7 +272,7 @@ private struct OnboardingView: View {
                 .background(Circle().fill(Color.white.opacity(0.16)))
 
             Text(title)
-                .font(.system(size: 28, weight: .bold, design: .rounded))
+                .font(.system(.title, design: .rounded, weight: .bold))
                 .multilineTextAlignment(.center)
                 .foregroundStyle(.white)
                 .lineLimit(3)
@@ -234,6 +289,71 @@ private struct OnboardingView: View {
         .background(Color.black.opacity(0.58), in: RoundedRectangle(cornerRadius: 26, style: .continuous))
     }
 
+    private var experienceCard: some View {
+        VStack(spacing: 18) {
+            Image(systemName: "chart.bar.fill")
+                .font(.system(size: 38, weight: .bold))
+                .foregroundStyle(.white)
+                .padding(16)
+                .background(Circle().fill(Color.white.opacity(0.16)))
+
+            Text("Where are you starting?")
+                .font(.system(.title, design: .rounded, weight: .bold))
+                .multilineTextAlignment(.center)
+                .foregroundStyle(.white)
+                .fixedSize(horizontal: false, vertical: true)
+
+            Text("We'll set your number of rounds. Build up to four over several weeks, and change it anytime in Settings.")
+                .font(.body)
+                .multilineTextAlignment(.center)
+                .foregroundStyle(.white.opacity(0.9))
+                .fixedSize(horizontal: false, vertical: true)
+
+            VStack(spacing: 10) {
+                ForEach(StartingExperience.allCases) { option in
+                    let isSelected = experience == option
+                    Button { experience = option } label: {
+                        HStack(spacing: 14) {
+                            Image(systemName: option.icon)
+                                .font(.title3)
+                                .frame(width: 28)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(option.title).font(.headline)
+                                Text("\(option.intervals) rounds · about \(timerViewModel.plannedMinutes(intervals: option.intervals)) min")
+                                    .font(.caption)
+                                    .foregroundStyle(.white.opacity(0.75))
+                            }
+                            .multilineTextAlignment(.leading)
+                            .fixedSize(horizontal: false, vertical: true)
+                            Spacer(minLength: 0)
+                            Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                        }
+                        .foregroundStyle(.white)
+                        .padding(14)
+                        .background(RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .fill(Color.white.opacity(isSelected ? 0.22 : 0.08)))
+                    }
+                    .accessibilityAddTraits(isSelected ? .isSelected : [])
+                }
+            }
+
+            VStack(spacing: 12) {
+                Button("Continue") {
+                    if let experience { timerViewModel.numberOfIntervals = experience.intervals }
+                    flow.next()
+                }
+                .buttonStyle(OnboardingPrimaryButtonStyle())
+                .disabled(experience == nil)
+                Button("Skip") { flow.next() }
+                    .buttonStyle(OnboardingSecondaryButtonStyle())
+            }
+            .padding(.top, 4)
+        }
+        .padding(28)
+        .frame(maxWidth: .infinity)
+        .background(Color.black.opacity(0.58), in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+    }
+
     private var ageCard: some View {
         VStack(spacing: 18) {
             Image(systemName: "heart.text.square.fill")
@@ -243,7 +363,7 @@ private struct OnboardingView: View {
                 .background(Circle().fill(Color.white.opacity(0.16)))
 
             Text("Let's personalize your training")
-                .font(.system(size: 26, weight: .bold, design: .rounded))
+                .font(.system(.title, design: .rounded, weight: .bold))
                 .multilineTextAlignment(.center)
                 .foregroundStyle(.white)
                 .lineLimit(2)
@@ -332,7 +452,7 @@ private struct OnboardingView: View {
                 .background(Circle().fill(Color.white.opacity(0.16)))
 
             Text("See your heart rate live")
-                .font(.system(size: 26, weight: .bold, design: .rounded))
+                .font(.system(.title, design: .rounded, weight: .bold))
                 .multilineTextAlignment(.center)
                 .foregroundStyle(.white)
                 .lineLimit(2)
@@ -359,6 +479,7 @@ private struct OnboardingView: View {
                              : "Just wear it. Nothing to set up.")
                             .font(.caption)
                             .foregroundStyle(.white.opacity(0.75))
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer()
                     if timerViewModel.watchPaired {
@@ -394,6 +515,8 @@ private struct OnboardingView: View {
                                     .font(.caption)
                                     .foregroundStyle(.white.opacity(0.75))
                             }
+                            .multilineTextAlignment(.leading)
+                            .fixedSize(horizontal: false, vertical: true)
                             Spacer()
                             Image(systemName: timerViewModel.appleSensorHREnabled
                                   ? "checkmark.circle.fill" : "circle")
@@ -432,7 +555,7 @@ private struct OnboardingView: View {
                 .background(Circle().fill(Color.white.opacity(0.16)))
 
             Text("How should we guide you?")
-                .font(.system(size: 26, weight: .bold, design: .rounded))
+                .font(.system(.title, design: .rounded, weight: .bold))
                 .multilineTextAlignment(.center)
                 .foregroundStyle(.white)
 
@@ -459,7 +582,7 @@ private struct OnboardingView: View {
                 )
             }
 
-            Button("Confirm Selection") {
+            Button("Continue") {
                 flow.next()
             }
             .buttonStyle(OnboardingPrimaryButtonStyle())
@@ -487,6 +610,8 @@ private struct OnboardingView: View {
                         .font(.caption)
                         .foregroundStyle(.white.opacity(0.75))
                 }
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
                 Spacer()
                 Image(systemName: timerViewModel.audioMode == mode
                       ? "checkmark.circle.fill" : "circle")
@@ -513,7 +638,7 @@ private struct OnboardingView: View {
                 .background(Circle().fill(Color.white.opacity(0.16)))
 
             Text("Pick your training days")
-                .font(.system(size: 26, weight: .bold, design: .rounded))
+                .font(.system(.title, design: .rounded, weight: .bold))
                 .multilineTextAlignment(.center)
                 .foregroundStyle(.white)
                 .lineLimit(2)
@@ -529,7 +654,7 @@ private struct OnboardingView: View {
                 case .elite:
                     Text("For your Elite goal, 3 sessions per week will drive serious VO₂ max gains.")
                 case nil:
-                    Text("Health experts recommend at least 1 Norwegian 4x4 per week. You can always adjust later.")
+                    Text("One session a week is a solid start. Add a second when you're ready.")
                 }
             }
             .font(.body)
@@ -579,11 +704,12 @@ private struct OnboardingView: View {
             }
 
             VStack(spacing: 12) {
-                Button(selectedCount > 0 ? "Save My Training Days" : "Skip for now") {
+                Button("Save Training Days") {
                     saveReminderWeekdayAndContinue()
                 }
                 .buttonStyle(OnboardingPrimaryButtonStyle())
-                Button("I'll decide later") { skipReminderWeekdayAndContinue() }
+                .disabled(selectedCount == 0)
+                Button("Skip") { skipReminderWeekdayAndContinue() }
                     .buttonStyle(OnboardingSecondaryButtonStyle())
             }
             .padding(.top, 4)
@@ -615,7 +741,7 @@ private struct OnboardingView: View {
                 .background(Circle().fill(Color.white.opacity(0.16)))
 
             Text("N4x4 — the ultimate way to improve your VO₂ max")
-                .font(.system(size: 26, weight: .bold, design: .rounded))
+                .font(.system(.title, design: .rounded, weight: .bold))
                 .multilineTextAlignment(.center)
                 .foregroundStyle(.white)
                 .fixedSize(horizontal: false, vertical: true)
@@ -661,7 +787,7 @@ private struct OnboardingView: View {
                 .background(Circle().fill(Color.white.opacity(0.16)))
 
             Text("How N4x4 Works")
-                .font(.system(size: 26, weight: .bold, design: .rounded))
+                .font(.system(.title, design: .rounded, weight: .bold))
                 .foregroundStyle(.white)
 
             // Protocol steps
@@ -679,7 +805,7 @@ private struct OnboardingView: View {
                         .font(.caption.weight(.semibold)).foregroundStyle(.white.opacity(0.9))
                 }
                 basicsStep(icon: "figure.walk.motion", color: .cyan,
-                           label: "Cool-down",  detail: "5 minutes of light movement")
+                           label: "Cool-down",  detail: "3 minutes of light movement")
             }
             .padding(14)
             .background(Color.white.opacity(0.10), in: RoundedRectangle(cornerRadius: 14))
@@ -746,7 +872,7 @@ private struct OnboardingView: View {
                     .background(Circle().fill(Color.white.opacity(0.16)))
 
                 Text("How will you train?")
-                    .font(.system(size: 26, weight: .bold, design: .rounded))
+                    .font(.system(.title, design: .rounded, weight: .bold))
                     .foregroundStyle(.white)
 
                 Text("Pick your exercise and we'll show you how to set it up for the best results.")
@@ -769,6 +895,7 @@ private struct OnboardingView: View {
                                     Text(modality.rawValue).font(.subheadline.weight(.semibold)).foregroundStyle(.white)
                                     Text(modality.tagline).font(.caption).foregroundStyle(.white.opacity(0.85))
                                 }
+                                .multilineTextAlignment(.leading)
                                 Spacer()
                                 Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
                                     .foregroundStyle(.white)
@@ -798,7 +925,7 @@ private struct OnboardingView: View {
                     }
                 }
 
-                Button(timerViewModel.preferredModality != nil ? "Let's Go!" : "Skip") { flow.next() }
+                Button(timerViewModel.preferredModality != nil ? "Continue" : "Skip") { flow.next() }
                     .buttonStyle(OnboardingPrimaryButtonStyle())
                     .padding(.top, 4)
             }
@@ -830,7 +957,7 @@ private struct OnboardingView: View {
                 .background(Circle().fill(Color.white.opacity(0.16)))
 
             Text("Set a VO₂ max goal")
-                .font(.system(size: 26, weight: .bold, design: .rounded))
+                .font(.system(.title, design: .rounded, weight: .bold))
                 .multilineTextAlignment(.center)
                 .foregroundStyle(.white)
 
@@ -866,20 +993,27 @@ private struct OnboardingView: View {
                                 .frame(width: 28)
                                 .foregroundStyle(.white)
                             VStack(alignment: .leading, spacing: 2) {
-                                HStack {
-                                    Text(tier.rawValue)
-                                        .font(.headline)
-                                        .foregroundStyle(.white)
-                                    Spacer()
-                                    Text("\(Int(targetValue)) mL/kg/min")
-                                        .font(.subheadline.monospacedDigit())
-                                        .foregroundStyle(.white)
+                                ViewThatFits(in: .horizontal) {
+                                    HStack {
+                                        Text(tier.rawValue).font(.headline)
+                                        Spacer()
+                                        Text("\(Int(targetValue)) mL/kg/min").font(.subheadline.monospacedDigit())
+                                    }
+                                    .fixedSize(horizontal: false, vertical: true)
+                                    .lineLimit(1)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(tier.rawValue).font(.headline)
+                                        Text("\(Int(targetValue)) mL/kg/min").font(.subheadline.monospacedDigit())
+                                    }
                                 }
+                                .foregroundStyle(.white)
                                 Text(tier.description)
                                     .font(.caption)
                                     .foregroundStyle(.white.opacity(0.75))
                                     .fixedSize(horizontal: false, vertical: true)
                             }
+                            .multilineTextAlignment(.leading)
+                            .frame(maxWidth: .infinity, alignment: .leading)
                             Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
                                 .foregroundStyle(.white)
                         }
@@ -893,7 +1027,7 @@ private struct OnboardingView: View {
             }
 
             VStack(spacing: 12) {
-                Button(timerViewModel.vo2TargetTier != nil ? "Set My Goal" : "Skip") {
+                Button(timerViewModel.vo2TargetTier != nil ? "Continue" : "Skip") {
                     flow.next()
                 }
                 .buttonStyle(OnboardingPrimaryButtonStyle())
@@ -930,7 +1064,7 @@ private struct OnboardingView: View {
                 .background(Circle().fill(Color.white.opacity(0.16)))
 
             Text(title)
-                .font(.system(size: 26, weight: .bold, design: .rounded))
+                .font(.system(.title, design: .rounded, weight: .bold))
                 .multilineTextAlignment(.center)
                 .foregroundStyle(.white)
                 .lineLimit(3)
@@ -982,6 +1116,8 @@ private struct OnboardingView: View {
         timerViewModel.refreshNotificationPermissionState {
             defer { isRequestingNotificationPermission = false }
             let hasSelection = !timerViewModel.selectedWeekdaysList.isEmpty
+            // This step just resolved permission; don't ask again two steps on.
+            flow.notificationsHandled = true
 
             switch timerViewModel.notificationPermissionState {
             case .granted:
@@ -1019,6 +1155,7 @@ private struct OnboardingView: View {
             timerViewModel.healthKitEnabled = true
             timerViewModel.healthKitUserOptedOut = false
             timerViewModel.fetchVO2MaxSamples()
+            flow.healthConnected = true
             flow.next()
             return
         }
@@ -1026,6 +1163,7 @@ private struct OnboardingView: View {
         // Advance only after the system dialog has been shown and answered,
         // so fetchVO2MaxSamples() has valid auth before it runs.
         timerViewModel.requestHealthKitAuthorizationIfNeeded {
+            flow.healthConnected = timerViewModel.healthKitEnabled
             flow.next()
         }
     }
@@ -1041,7 +1179,7 @@ private struct HeartRateStepFooter: View {
 
     private var primaryTitle: String {
         if case .connected = manager.state { return "Continue" }
-        return watchPaired ? "Continue" : "Set Up Later"
+        return watchPaired ? "Continue" : "Skip"
     }
 
     var body: some View {
@@ -1057,6 +1195,8 @@ private struct HeartRateStepFooter: View {
 }
 
 private struct OnboardingPrimaryButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.headline)
@@ -1065,6 +1205,7 @@ private struct OnboardingPrimaryButtonStyle: ButtonStyle {
             .padding(.vertical, 14)
             .background(Color.white.opacity(configuration.isPressed ? 0.86 : 1.0), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             .scaleEffect(configuration.isPressed ? 0.99 : 1)
+            .opacity(isEnabled ? 1 : 0.4)
     }
 }
 

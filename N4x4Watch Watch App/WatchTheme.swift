@@ -135,6 +135,7 @@ struct WatchPulsingHeart: View {
     var bpm: Double
     var size: CGFloat
     @State private var big = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var beatPeriod: Double { 60.0 / min(210, max(40, bpm)) }
 
@@ -142,9 +143,10 @@ struct WatchPulsingHeart: View {
         Image(systemName: "heart.fill")
             .font(.system(size: size))
             .foregroundStyle(WatchPalette.danger)
-            .scaleEffect(big ? 1.0 : 0.72)
-            .shadow(color: WatchPalette.danger.opacity(0.7), radius: big ? size * 0.4 : 0)
+            .scaleEffect(reduceMotion || big ? 1.0 : 0.72)
+            .shadow(color: WatchPalette.danger.opacity(0.7), radius: !reduceMotion && big ? size * 0.4 : 0)
             .onAppear {
+                guard !reduceMotion else { return }
                 withAnimation(.easeInOut(duration: beatPeriod / 2).repeatForever(autoreverses: true)) {
                     big = true
                 }

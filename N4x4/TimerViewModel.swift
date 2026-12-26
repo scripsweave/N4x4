@@ -274,12 +274,14 @@ enum TrainingModality: String, CaseIterable, Codable {
 
     var icon: String {
         switch self {
-        case .treadmill:    return "figure.run"
-        case .outdoorRun:   return "leaf.fill"
-        case .rowing:       return "drop.fill"
+        case .treadmill:
+            if #available(iOS 18.0, *) { return "figure.run.treadmill" }
+            return "figure.run"
+        case .outdoorRun:   return "figure.run"
+        case .rowing:       return "figure.rower"
         case .bike:         return "bicycle"
         case .elliptical:   return "figure.elliptical"
-        case .stairClimber: return "arrow.up.circle.fill"
+        case .stairClimber: return "figure.stair.stepper"
         case .kettlebell:   return "figure.strengthtraining.traditional"
         case .other:        return "ellipsis.circle.fill"
         }
@@ -1372,6 +1374,14 @@ class TimerViewModel: ObservableObject {
             .filter { selected.contains($0.value) }
             .map { String($0.title.prefix(3)) }
         return names.isEmpty ? "Off" : names.joined(separator: " · ")
+    }
+
+    /// Session length for a given number of rounds with the current durations.
+    func plannedMinutes(intervals: Int) -> Int {
+        let rounds = Double(max(1, intervals))
+        let total = warmupDuration + rounds * highIntensityDuration + (rounds - 1) * restDuration
+            + (cooldownEnabled ? cooldownDuration : 0)
+        return Int((total / 60).rounded())
     }
 
     /// "4 × 4:00" — interval count × high-intensity duration.

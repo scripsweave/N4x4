@@ -169,7 +169,7 @@ struct IntervalTimelineBar: View {
 
             if showProgress {
                 Text("\(minutesLeft) min left")
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(.system(.caption2, weight: .semibold))
                     .foregroundStyle(Palette.textSecondary)
                     .frame(maxWidth: .infinity, alignment: .trailing)
             }
@@ -190,6 +190,7 @@ struct IntervalTimelineBar: View {
 /// swap inside the Home tab; History and Settings are full screens (not sheets).
 struct RedesignRootView: View {
     @Environment(\.appAppearance) private var appearance
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @ObservedObject var viewModel: TimerViewModel
 
     @State private var selectedTab = 0
@@ -204,6 +205,20 @@ struct RedesignRootView: View {
         viewModel.isRunning || viewModel.workoutStartDate != nil
     }
 
+    private var returnPill: some View {
+        Button { workoutMinimized = false } label: {
+            Label(viewModel.isRunning ? "Workout in progress · Tap to return" : "Workout paused · Tap to return",
+                  systemImage: viewModel.isRunning ? "stopwatch.fill" : "pause.fill")
+                .font(.system(.footnote, weight: .bold))
+                .foregroundStyle(appearance.accent)
+                .padding(.vertical, 12)
+                .padding(.horizontal, 16)
+                .background(.ultraThinMaterial, in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .padding(.bottom, 12)
+    }
+
     var body: some View {
         TabView(selection: $selectedTab) {
             Group {
@@ -211,21 +226,16 @@ struct RedesignRootView: View {
                     WorkoutScreen(viewModel: viewModel, showWatchHelp: $showWatchHelp,
                                   onMinimize: { workoutMinimized = true })
                 } else {
-                    ZStack(alignment: .bottom) {
-                        HomeScreen(viewModel: viewModel, showWatchHelp: $showWatchHelp)
-                        if isSessionActive {
-                            Button { workoutMinimized = false } label: {
-                                Label("Workout in progress · Tap to return", systemImage: "stopwatch.fill")
-                                    .font(.system(size: 13, weight: .bold))
-                                    .foregroundStyle(appearance.accent)
-                                    .padding(.vertical, 12)
-                                    .padding(.horizontal, 16)
-                                    .background(.ultraThinMaterial, in: Capsule())
-                            }
-                            .buttonStyle(.plain)
-                            .padding(.bottom, 12)
+                    HomeScreen(viewModel: viewModel, showWatchHelp: $showWatchHelp,
+                               onReturnToWorkout: { workoutMinimized = false })
+                        // The pill floats in spare space, except at the largest
+                        // text sizes, where it would cover the plan.
+                        .overlay(alignment: .bottom) {
+                            if isSessionActive && !dynamicTypeSize.isAccessibilitySize { returnPill }
                         }
-                    }
+                        .safeAreaInset(edge: .bottom) {
+                            if isSessionActive && dynamicTypeSize.isAccessibilitySize { returnPill }
+                        }
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -354,10 +364,15 @@ struct HomeScreen: View {
     @Environment(\.appAppearance) private var appearance
     @ObservedObject var viewModel: TimerViewModel
     @Binding var showWatchHelp: Bool
+    /// Reopens a minimized workout. While a session is active the ring shows
+    /// its countdown and only ever navigates: it must never call startTimer().
+    var onReturnToWorkout: () -> Void = {}
+    private var isSessionActive: Bool { viewModel.isRunning || viewModel.workoutStartDate != nil }
     /// Dismisses the "connect your Watch" banner for this app session; it
     /// reappears next launch if the Watch app is still not installed.
     @State private var watchBannerDismissed = false
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     private var showVO2Card: Bool { viewModel.healthKitEnabled }
 
@@ -380,8 +395,18 @@ struct HomeScreen: View {
     /// given us one (`BirthdayEasterEgg.isCelebrationDay`).
     private var isBirthday: Bool {
         let _ = dayFlipTick
+        #if DEBUG
+        if Self.seasonalShowsDisabled { return false }
+        #endif
         return birthdayOneShot || BirthdayEasterEgg.isCelebrationDay()
     }
+
+    #if DEBUG
+    /// UI tests must not depend on the calendar: on 2 August and 24–26 December
+    /// the ring is replaced and its label changes from START.
+    private static let seasonalShowsDisabled =
+        ProcessInfo.processInfo.arguments.contains("-disableSeasonalShows")
+    #endif
 
     /// 24–26 December for everyone, regardless of the user's Settings appearance.
     /// Yields to `isBirthday` if a user's own birthday falls on those dates.
@@ -392,6 +417,7 @@ struct HomeScreen: View {
         if ProcessInfo.processInfo.arguments.contains("-christmasEasterEgg") {
             return true
         }
+        if Self.seasonalShowsDisabled { return false }
         #endif
         return christmasOneShot || ChristmasEasterEgg.isCelebrationDay()
     }
@@ -472,7 +498,8 @@ struct HomeScreen: View {
 
     @ViewBuilder
     private var homeContent: some View {
-        if horizontalSizeClass == .regular && !dynamicTypeSize.isAccessibilitySize {
+        // A large phone in landscape is regular width but too short for the panes.
+        if horizontalSizeClass == .regular && verticalSizeClass != .compact && !dynamicTypeSize.isAccessibilitySize {
             TrainingPanes { size in
                 VStack(spacing: 16) {
                     header
@@ -540,7 +567,18 @@ struct HomeScreen: View {
 
     @ViewBuilder
     private func startRing(side: CGFloat) -> some View {
-        if isBirthday {
+        if isSessionActive {
+            Button(action: onReturnToWorkout) {
+                WorkoutRing(viewModel: viewModel, side: side)
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .ignore)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityLabel("Return to workout")
+            .accessibilityValue("\(rdTime(viewModel.timeRemaining)) remaining\(viewModel.isRunning ? "" : ", paused")")
+            .accessibilityIdentifier("return-to-workout")
+        } else if isBirthday {
             DiscoBallStartButton(side: side, controller: birthday) { viewModel.startTimer() }
                 .background(GeometryReader { geo in
                     Color.clear.preference(key: BirthdayBallFrameKey.self,
@@ -567,17 +605,29 @@ struct HomeScreen: View {
 
     private var planAndFitness: some View {
         VStack(spacing: 14) {
-            VStack(spacing: 6) {
-                IntervalTimelineBar(viewModel: viewModel, showProgress: false)
+            // Opaque card: the ring's floor reflection must not run through text.
+            VStack(alignment: .leading, spacing: 12) {
+                IntervalTimelineBar(viewModel: viewModel, showProgress: isSessionActive)
                 Text(planSummary)
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(Palette.textSecondary)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Palette.textPrimary)
+                if !isSessionActive {
+                    Divider().overlay(Palette.hairline)
+                    readinessRow(showsTarget: true)
+                }
             }
-            .padding(.horizontal, 8)
+            .padding(16)
+            .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(appearance.surface))
+            .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(Palette.hairline, lineWidth: 1))
             if showVO2Card {
                 VO2HistoryCard(viewModel: viewModel)
             }
         }
+    }
+
+    private func readinessRow(showsTarget: Bool) -> some View {
+        HeartRateReadinessRow(viewModel: viewModel, manager: viewModel.bleHeartRateManager,
+                              showsTarget: showsTarget, onHelp: { showWatchHelp = true })
     }
 
     private var expandedPlan: some View {
@@ -585,7 +635,7 @@ struct HomeScreen: View {
             Text(planSummary)
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(Palette.textSecondary)
-            IntervalTimelineBar(viewModel: viewModel, showProgress: false)
+            IntervalTimelineBar(viewModel: viewModel, showProgress: isSessionActive)
             VStack(spacing: 14) {
                 planRow("Warm up", type: .warmup)
                 planRow("Work", type: .highIntensity)
@@ -603,6 +653,7 @@ struct HomeScreen: View {
                     .monospacedDigit()
             }
             .accessibilityElement(children: .combine)
+            if !isSessionActive { readinessRow(showsTarget: false) }
         }
         .padding(20)
         .background(appearance.surface, in: RoundedRectangle(cornerRadius: 24))
@@ -636,11 +687,11 @@ struct HomeScreen: View {
                         .font(.system(size: 20, weight: .bold))
                         .foregroundStyle(viewModel.currentStreak > 0 ? appearance.workAccent : Palette.textTertiary)
                     Text("\(viewModel.currentStreak)")
-                        .font(.system(size: 24, weight: .heavy, design: .rounded))
+                        .font(.system(.title2, design: .rounded, weight: .heavy))
                         .foregroundStyle(Palette.textPrimary)
                 }
                 Text("WEEK STREAK")
-                    .font(.system(size: 10, weight: .semibold))
+                    .font(.system(.caption2, weight: .semibold))
                     .foregroundStyle(Palette.textSecondary)
                     .tracking(0.5)
             }
@@ -662,10 +713,10 @@ struct HomeScreen: View {
                         .foregroundStyle(appearance.accent)
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Connect your Apple Watch")
-                            .font(.system(size: 14, weight: .semibold))
+                            .font(.system(.subheadline, weight: .semibold))
                             .foregroundStyle(Palette.textPrimary)
                         Text("N4x4 isn't set up on your Watch — tap to connect")
-                            .font(.system(size: 11))
+                            .font(.system(.caption2))
                             .foregroundStyle(Palette.textSecondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -681,9 +732,11 @@ struct HomeScreen: View {
                 Image(systemName: "xmark")
                     .font(.system(size: 12, weight: .bold))
                     .foregroundStyle(Palette.textTertiary)
-                    .frame(width: 28, height: 28)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .accessibilityLabel("Dismiss")
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
@@ -695,7 +748,112 @@ struct HomeScreen: View {
     private var planSummary: String {
         let total = viewModel.intervals.reduce(0) { $0 + $1.duration }
         let mins = Int((total / 60).rounded())
-        return "\(viewModel.sessionIntervalCount) intervals · ~\(mins) min total"
+        let rounds = viewModel.sessionIntervalCount
+        return "\(rounds) \(rounds == 1 ? "interval" : "intervals") · ~\(mins) min total"
+    }
+}
+
+/// What Home can honestly say about heart rate before a workout starts. Only
+/// reads existing state: showing it never scans, connects or asks permission.
+enum HeartRateReadiness: Equatable {
+    case live(source: String, bpm: Int)
+    case connected(name: String)
+    case expected(source: String, detail: String)
+    case problem(message: String)
+    case missing
+
+    static func resolve(liveSource: String?, bpm: Double?,
+                        monitor: BluetoothHeartRateManager.MonitorState,
+                        monitorName: String?,
+                        watch: TimerViewModel.WatchConnectionStatus,
+                        airPodsEnabled: Bool) -> HeartRateReadiness {
+        if let liveSource, let bpm { return .live(source: liveSource, bpm: Int(bpm)) }
+        if case .connected(let name) = monitor { return .connected(name: name) }
+        // A usable alternative source beats a strap that is currently away.
+        switch watch {
+        case .connected: return .expected(source: "Apple Watch", detail: "Connected")
+        case .notReachable: return .expected(source: "Apple Watch", detail: "Open N4x4 on your Watch")
+        case .noWatchPaired, .appNotInstalled: break
+        }
+        if airPodsEnabled { return .expected(source: "AirPods", detail: "Wear them before you start") }
+        if let monitorName {
+            if case .unavailable(let reason) = monitor {
+                return .problem(message: reason == .poweredOff ? "Bluetooth is off" : "Bluetooth is unavailable")
+            }
+            return .expected(source: monitorName, detail: "Waiting for monitor")
+        }
+        return .missing
+    }
+}
+
+private struct HeartRateReadinessRow: View {
+    @Environment(\.appAppearance) private var appearance
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @ObservedObject var viewModel: TimerViewModel
+    @ObservedObject var manager: BluetoothHeartRateManager
+    let showsTarget: Bool
+    let onHelp: () -> Void
+
+    private var readiness: HeartRateReadiness {
+        .resolve(liveSource: viewModel.heartRateSourceLabel, bpm: viewModel.currentHeartRate,
+                 monitor: manager.state,
+                 monitorName: manager.hasRememberedMonitor ? (manager.rememberedName ?? "Heart rate monitor") : nil,
+                 watch: viewModel.watchConnectionStatus,
+                 airPodsEnabled: viewModel.appleSensorHREnabled)
+    }
+
+    private var content: (icon: String, tint: Color, title: String, detail: String) {
+        switch readiness {
+        case .live(let source, let bpm): return ("heart.fill", Palette.recovery, "\(bpm) BPM", source)
+        case .connected(let name): return ("checkmark.circle.fill", Palette.recovery, name, "Connected")
+        case .expected(let source, let detail): return ("heart", Palette.textSecondary, source, detail)
+        case .problem(let message): return ("exclamationmark.circle", Palette.amber, message, "Tap for help")
+        case .missing: return ("heart.slash", Palette.textSecondary, "No heart-rate sensor", "Tap to connect")
+        }
+    }
+
+    var body: some View {
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+            : AnyLayout(HStackLayout(alignment: .center, spacing: 12))
+        layout {
+            Button(action: onHelp) {
+                HStack(spacing: 10) {
+                    Image(systemName: content.icon).foregroundStyle(content.tint)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(content.title)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Palette.textPrimary)
+                        Text(content.detail)
+                            .font(.caption)
+                            .foregroundStyle(readiness == .missing ? appearance.accent : Palette.textSecondary)
+                    }
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .ignore)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityLabel("Heart rate: \(content.title), \(content.detail)")
+            .accessibilityHint("Opens heart-rate setup and help")
+            .accessibilityIdentifier("heart-rate-readiness")
+            if showsTarget {
+                if !dynamicTypeSize.isAccessibilitySize { Spacer(minLength: 0) }
+                VStack(alignment: dynamicTypeSize.isAccessibilitySize ? .leading : .trailing, spacing: 2) {
+                    Text("\(viewModel.highIntensityTargetRange.lowerBound)–\(viewModel.highIntensityTargetRange.upperBound)")
+                        .font(.subheadline.weight(.bold)).fontDesign(.rounded)
+                        .monospacedDigit()
+                        .foregroundStyle(Palette.textPrimary)
+                    Text("Work target BPM")
+                        .font(.caption)
+                        .foregroundStyle(Palette.textSecondary)
+                }
+                .accessibilityElement(children: .combine)
+            }
+        }
     }
 }
 
@@ -718,6 +876,8 @@ struct MetalRing<Center: View>: View {
     var reflectRight: Color? = nil
     var showDot: Bool = false
     var animates: Bool = false
+    /// Paused: the neon goes out so the state reads at a glance.
+    var dimmed: Bool = false
     @ViewBuilder var center: () -> Center
 
     /// Radius where the glow sits — the chrome bezel's *outer* edge, so the neon
@@ -748,13 +908,15 @@ struct MetalRing<Center: View>: View {
 
             // Neon glow on the outer rim.
             glowStack(rim: rim)
+                .opacity(dimmed ? 0.22 : 1)
 
             // Glowing tip dot at the arc's end.
             if showDot {
                 Circle()
                     .fill(.white)
                     .frame(width: dot, height: dot)
-                    .shadow(color: glowColor, radius: side * 0.035)
+                    .shadow(color: glowColor, radius: dimmed ? 0 : side * 0.035)
+                    .opacity(dimmed ? 0.5 : 1)
                     .offset(y: -rim)
                     .frame(width: side, height: side)
                     .rotationEffect(.degrees(Double(progress) * 360))
@@ -787,7 +949,7 @@ struct MetalRing<Center: View>: View {
                                  startPoint: .top, endPoint: .bottom))
             .frame(width: side * 0.11, height: side * 0.5)
             .blur(radius: side * 0.035)
-            .opacity(lit)
+            .opacity(dimmed ? 0 : lit)
             .animation(animates ? .easeInOut(duration: 0.6) : nil, value: progress)
     }
 
@@ -904,7 +1066,7 @@ struct VO2HistoryCard: View {
         HStack(alignment: .firstTextBaseline) {
             HStack(spacing: 6) {
                 Text("VO₂ MAX HISTORY")
-                    .font(.system(size: 12, weight: .bold))
+                    .font(.system(.caption, weight: .bold))
                     .foregroundStyle(Palette.textSecondary)
                     .tracking(0.5)
                 Image(systemName: "info.circle")
@@ -913,7 +1075,7 @@ struct VO2HistoryCard: View {
             }
             Spacer()
             Text("ml/kg/min")
-                .font(.system(size: 11, weight: .medium))
+                .font(.system(.caption2, weight: .medium))
                 .foregroundStyle(Palette.textTertiary)
         }
     }
@@ -924,10 +1086,10 @@ struct VO2HistoryCard: View {
             if let latest = latestValue {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text("\(Int(latest.rounded()))")
-                        .font(.system(size: 34, weight: .heavy, design: .rounded))
+                        .font(.system(.largeTitle, design: .rounded, weight: .heavy))
                         .foregroundStyle(appearance.accent)
                     Text("VO₂ MAX")
-                        .font(.system(size: 11, weight: .bold))
+                        .font(.system(.caption2, weight: .bold))
                         .foregroundStyle(Palette.textSecondary)
                 }
             }
@@ -943,7 +1105,7 @@ struct VO2HistoryCard: View {
                     withAnimation(.easeInOut(duration: 0.2)) { range = r }
                 } label: {
                     Text(r.rawValue)
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(.system(.caption, weight: .semibold))
                         .lineLimit(1)
                         .fixedSize(horizontal: true, vertical: false)
                         .foregroundStyle(range == r ? Color.black : Palette.textSecondary)
@@ -1047,12 +1209,12 @@ struct VO2HistoryCard: View {
                 .font(.system(size: 26))
                 .foregroundStyle(Palette.textTertiary)
             Text(title)
-                .font(.system(size: 13))
+                .font(.system(.footnote))
                 .foregroundStyle(Palette.textSecondary)
                 .multilineTextAlignment(.center)
             if let detail {
                 Text(detail)
-                    .font(.system(size: 11))
+                    .font(.system(.caption2))
                     .foregroundStyle(Palette.textTertiary)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 8)
@@ -1077,12 +1239,14 @@ struct WorkoutScreen: View {
     @State private var skipIsForCooldown = false
 
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         GeometryReader { geometry in
             let wide = geometry.size.width > geometry.size.height && !dynamicTypeSize.isAccessibilitySize
-            if horizontalSizeClass == .regular && !dynamicTypeSize.isAccessibilitySize {
+            // A large phone in landscape is regular width but too short for the panes.
+            if horizontalSizeClass == .regular && verticalSizeClass != .compact && !dynamicTypeSize.isAccessibilitySize {
                 expandedWorkout
             } else {
                 ScrollView {
@@ -1268,7 +1432,7 @@ struct WorkoutScreen: View {
                     showEndAlert = true
                 } label: {
                     Text("FINISH")
-                        .font(.system(size: 13, weight: .heavy))
+                        .font(.system(.footnote, weight: .heavy))
                         .foregroundStyle(appearance.accent)
                         .padding(.horizontal, 16)
                         .frame(minHeight: 44)
@@ -1332,7 +1496,8 @@ struct WorkoutScreen: View {
             } label: {
                 controlLabel(
                     icon: viewModel.isRunning ? "pause.fill" : "play.fill",
-                    text: viewModel.isRunning ? "PAUSE" : "RESUME"
+                    text: viewModel.isRunning ? "PAUSE" : "RESUME",
+                    prominent: !viewModel.isRunning
                 )
             }
             .buttonStyle(.plain)
@@ -1353,7 +1518,8 @@ struct WorkoutScreen: View {
         }
     }
 
-    private func controlLabel(icon: String, text: String, trailingChevrons: Bool = false) -> some View {
+    private func controlLabel(icon: String, text: String, trailingChevrons: Bool = false,
+                              prominent: Bool = false) -> some View {
         HStack(spacing: 8) {
             if !trailingChevrons {
                 Image(systemName: icon).font(.system(size: 15, weight: .bold))
@@ -1363,11 +1529,11 @@ struct WorkoutScreen: View {
                 Image(systemName: "chevron.right.2").font(.system(size: 13, weight: .bold))
             }
         }
-        .foregroundStyle(Palette.textPrimary)
+        .foregroundStyle(prominent ? Color.black : Palette.textPrimary)
         .frame(maxWidth: .infinity)
         .padding(.vertical, 14)
         .frame(minHeight: 48)
-        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(appearance.surface))
+        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(prominent ? appearance.accent : appearance.surface))
         .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Palette.hairline, lineWidth: 1))
     }
 }
@@ -1384,7 +1550,10 @@ struct WorkoutRing: View {
         return CGFloat(min(1, max(0, viewModel.timeRemaining / duration)))
     }
 
+    private var isPaused: Bool { !viewModel.isRunning && viewModel.workoutStartDate != nil }
+
     private var phaseLabel: String {
+        if isPaused { return "PAUSED" }
         switch viewModel.currentIntervalType {
         case .warmup:        return "WARM UP"
         case .highIntensity: return "HIGH INTENSITY"
@@ -1404,7 +1573,8 @@ struct WorkoutRing: View {
                   glow: AnyShapeStyle(phaseColor),
                   glowColor: phaseColor,
                   showDot: true,
-                  animates: true) {
+                  animates: true,
+                  dimmed: isPaused) {
             centerStack
         }
     }
@@ -1421,7 +1591,7 @@ struct WorkoutRing: View {
 
             Text(phaseLabel)
                 .font(.system(size: side * 0.05, weight: .heavy))
-                .foregroundStyle(phaseColor)
+                .foregroundStyle(isPaused ? Palette.textPrimary : phaseColor)
                 .tracking(1)
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
@@ -1451,20 +1621,23 @@ struct HRZoneBar: View {
     var onMissingHeartRateTap: (() -> Void)? = nil
 
     @State private var pulse = false
+    @State private var shownCue: CueKey?
 
     private struct Zone {
         let name: String
         let lo: Int   // % of max HR
         let hi: Int
-        let color: Color
     }
 
+    // The scale is neutral on purpose. Orange/red/green belong to the reading's
+    // status (below/above/in zone); colouring the scale too made an orange
+    // "too low" reading look like it matched an orange target.
     private let zones: [Zone] = [
-        Zone(name: "Z1", lo: 50, hi: 60,  color: Color.white.opacity(0.28)),
-        Zone(name: "Z2", lo: 60, hi: 70,  color: Palette.electricBlue),
-        Zone(name: "Z3", lo: 70, hi: 85,  color: Palette.recovery),
-        Zone(name: "Z4", lo: 85, hi: 95,  color: Palette.amber),
-        Zone(name: "Z5", lo: 95, hi: 100, color: Palette.danger),
+        Zone(name: "Z1", lo: 50, hi: 60),
+        Zone(name: "Z2", lo: 60, hi: 70),
+        Zone(name: "Z3", lo: 70, hi: 85),
+        Zone(name: "Z4", lo: 85, hi: 95),
+        Zone(name: "Z5", lo: 95, hi: 100),
     ]
 
     /// Which zone the current phase is targeting (index into `zones`), if any.
@@ -1537,6 +1710,14 @@ struct HRZoneBar: View {
             guard !reduceMotion else { return }
             withAnimation(.easeInOut(duration: 1.2).repeatForever(autoreverses: true)) { pulse = true }
         }
+        .task(id: liveCue) {
+            let next = liveCue
+            if let shownCue, shownCue.interval == next.interval, shownCue.status != .noTarget,
+               next.status != .noTarget, shownCue.status != next.status {
+                do { try await Task.sleep(for: .seconds(3)) } catch { return }
+            }
+            shownCue = next
+        }
     }
 
     private var heartRateHeader: some View {
@@ -1590,6 +1771,27 @@ struct HRZoneBar: View {
         return viewModel.currentZoneStatus(for: hr).tint ?? Palette.textPrimary
     }
 
+    private var status: HRZoneStatus {
+        viewModel.currentHeartRate.map { viewModel.currentZoneStatus(for: $0) } ?? .noTarget
+    }
+
+    /// Bright neutral until the reading lands in the target, then it lights up.
+    private var targetColor: Color {
+        status == .inZone ? (HRZoneStatus.inZone.tint ?? .white) : Color.white.opacity(0.85)
+    }
+
+    // MARK: Cue text
+
+    /// The number's colour stays instant. Only the words wait: a reading that
+    /// hovers on a boundary must not alternate SLOW DOWN / IN ZONE every second.
+    private struct CueKey: Equatable { let interval: Int; let status: HRZoneStatus }
+    private var liveCue: CueKey { CueKey(interval: viewModel.currentIntervalIndex, status: status) }
+    private var visibleStatus: HRZoneStatus {
+        guard let shownCue, shownCue.interval == liveCue.interval,
+              shownCue.status != .noTarget, status != .noTarget else { return status }
+        return shownCue.status
+    }
+
     private var targetRange: ClosedRange<Int>? {
         switch viewModel.currentIntervalType {
         case .highIntensity: return viewModel.highIntensityTargetRange
@@ -1617,9 +1819,8 @@ struct HRZoneBar: View {
                 .accessibilityValue("\(targetRange.lowerBound) to \(targetRange.upperBound) beats per minute")
                 .accessibilityIdentifier("target-heart-rate")
             }
-            if viewModel.zoneVisualAlertsEnabled, let hr = viewModel.currentHeartRate,
-               viewModel.currentZoneStatus(for: hr) != .noTarget {
-                let status = viewModel.currentZoneStatus(for: hr)
+            if viewModel.zoneVisualAlertsEnabled, visibleStatus != .noTarget {
+                let status = visibleStatus
                 Label(cueText(status), systemImage: cueSymbol(status))
                     .font(.subheadline.weight(.heavy))
                     .foregroundStyle(status.tint ?? Palette.textPrimary)
@@ -1652,17 +1853,16 @@ struct HRZoneBar: View {
             let w = geo.size.width
             ZStack(alignment: .topLeading) {
                 HStack(spacing: 4) {
-                    ForEach(Array(zones.enumerated()), id: \.offset) { idx, z in
+                    ForEach(zones.indices, id: \.self) { idx in
                         let isTarget = idx == targetIndex
                         Capsule()
-                            .fill(z.color)
+                            .fill(isTarget ? targetColor : Color.white.opacity(0.18))
                             .frame(height: 10)
-                            .opacity(isTarget ? 1 : 0.4)
                             .background {
                                 // Pulsing glow behind the target zone.
                                 if isTarget && !reduceMotion {
                                     Capsule()
-                                        .fill(z.color)
+                                        .fill(targetColor)
                                         .blur(radius: 10)
                                         .opacity(pulse ? 1.0 : 0.2)
                                         .scaleEffect(pulse ? 1.15 : 0.9)
@@ -1677,7 +1877,7 @@ struct HRZoneBar: View {
                     let x = arrowFraction(for: hr) * w
                     Image(systemName: "arrowtriangle.down.fill")
                         .font(.system(size: 16, weight: .bold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(readingColor)
                         .shadow(color: .black.opacity(0.6), radius: 2)
                         .position(x: min(max(8, x), w - 8), y: -10)
                         .animation(reduceMotion ? nil : .easeInOut(duration: 0.5), value: hr)
@@ -1694,8 +1894,8 @@ struct HRZoneBar: View {
             ForEach(Array(zones.enumerated()), id: \.offset) { idx, z in
                 VStack(spacing: 2) {
                     Text(z.name)
-                        .font(.system(size: 12, weight: .heavy))
-                        .foregroundStyle(idx == targetIndex ? z.color : Palette.textSecondary)
+                        .font(.system(.caption, weight: .heavy))
+                        .foregroundStyle(idx == targetIndex ? targetColor : Palette.textSecondary)
                 }
                 .frame(maxWidth: .infinity)
             }
@@ -1709,7 +1909,7 @@ struct HRZoneBar: View {
             if viewModel.currentHeartRate != nil {
                 Circle().fill(Palette.recovery).frame(width: 7, height: 7)
                 Text("\(viewModel.heartRateSourceLabel ?? "Heart Rate") Connected")
-                    .font(.system(size: 11, weight: .medium))
+                    .font(.system(.caption2, weight: .medium))
                     .foregroundStyle(Palette.textSecondary)
             } else if viewModel.shouldWarnMissingHeartRate {
                 Button {
@@ -1718,7 +1918,7 @@ struct HRZoneBar: View {
                     HStack(spacing: 6) {
                         Circle().fill(Palette.amber).frame(width: 7, height: 7)
                         Text("\(viewModel.missingHeartRateHint) — tap for help")
-                            .font(.system(size: 11, weight: .medium))
+                            .font(.system(.caption2, weight: .medium))
                             .foregroundStyle(Palette.amber)
                     }
                 }
@@ -1727,7 +1927,7 @@ struct HRZoneBar: View {
             } else {
                 Circle().fill(Palette.textTertiary).frame(width: 7, height: 7)
                 Text("No heart rate")
-                    .font(.system(size: 11, weight: .medium))
+                    .font(.system(.caption2, weight: .medium))
                     .foregroundStyle(Palette.textTertiary)
             }
             Spacer()
@@ -1746,6 +1946,8 @@ struct RedesignHistoryView: View {
     var embedded: Bool = false
     @Environment(\.dismiss) private var dismiss
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @ScaledMetric(relativeTo: .largeTitle) private var streakSize: CGFloat = 52
     @State private var selectedWorkoutID: UUID?
     @State private var columnVisibility: NavigationSplitViewVisibility = .all
     @State private var compactColumn: NavigationSplitViewColumn = .sidebar
@@ -1845,7 +2047,7 @@ struct RedesignHistoryView: View {
     private var header: some View {
         HStack(alignment: .firstTextBaseline) {
             Text("History")
-                .font(.system(size: 30, weight: .heavy, design: .rounded))
+                .font(.system(.largeTitle, design: .rounded, weight: .heavy))
                 .foregroundStyle(Palette.textPrimary)
             Spacer()
             if !embedded {
@@ -1864,12 +2066,12 @@ struct RedesignHistoryView: View {
     private var workoutList: some View {
         LazyVStack(alignment: .leading, spacing: 12) {
             Text("WORKOUTS")
-                .font(.system(size: 12, weight: .bold))
+                .font(.system(.caption, weight: .bold))
                 .foregroundStyle(Palette.textSecondary)
                 .tracking(0.5)
             if viewModel.workoutLogEntries.isEmpty {
                 Text("Completed workouts are saved here automatically.")
-                    .font(.system(size: 14))
+                    .font(.system(.subheadline))
                     .foregroundStyle(Palette.textSecondary)
             }
             ForEach(viewModel.workoutLogEntries) { workout in
@@ -1882,17 +2084,17 @@ struct RedesignHistoryView: View {
                             .foregroundStyle(Palette.recovery)
                         VStack(alignment: .leading, spacing: 4) {
                             Text(workout.displayTitle)
-                                .font(.system(size: 16, weight: .semibold))
+                                .font(.system(.callout, weight: .semibold))
                                 .foregroundStyle(Palette.textPrimary)
                             Text(workout.completedAt.formatted(date: .abbreviated, time: .shortened))
-                                .font(.system(size: 12))
+                                .font(.system(.caption))
                                 .foregroundStyle(Palette.textSecondary)
                             if workout.endedEarly == true {
                                 Text("Ended early").font(.caption).foregroundStyle(appearance.workAccent)
                             }
                             if let breakdown = workout.sessionBreakdown {
                                 Text(formatMinutes(breakdown.totalDuration))
-                                    .font(.system(size: 12))
+                                    .font(.system(.caption))
                                     .foregroundStyle(Palette.textSecondary)
                             }
                         }
@@ -1939,10 +2141,10 @@ struct RedesignHistoryView: View {
                 }
                 VStack(alignment: .leading, spacing: 0) {
                     Text("\(viewModel.currentStreak)")
-                        .font(.system(size: 52, weight: .heavy, design: .rounded))
+                        .font(.system(size: streakSize, weight: .heavy, design: .rounded))
                         .foregroundStyle(Palette.textPrimary)
                     Text("WEEK STREAK")
-                        .font(.system(size: 12, weight: .bold))
+                        .font(.system(.caption, weight: .bold))
                         .foregroundStyle(Palette.textSecondary)
                         .tracking(1)
                 }
@@ -1952,10 +2154,10 @@ struct RedesignHistoryView: View {
                         .font(.system(size: 20))
                         .foregroundStyle(appearance.workAccent)
                     Text("\(viewModel.longestStreak)")
-                        .font(.system(size: 20, weight: .heavy, design: .rounded))
+                        .font(.system(.title3, design: .rounded, weight: .heavy))
                         .foregroundStyle(Palette.textPrimary)
                     Text("BEST")
-                        .font(.system(size: 9, weight: .bold))
+                        .font(.system(.caption2, weight: .bold))
                         .foregroundStyle(Palette.textTertiary)
                         .tracking(0.5)
                 }
@@ -1979,9 +2181,9 @@ struct RedesignHistoryView: View {
                 }
             }
             HStack {
-                Text("8 WEEKS AGO").font(.system(size: 9, weight: .semibold)).foregroundStyle(Palette.textTertiary)
+                Text("8 WEEKS AGO").font(.system(.caption2, weight: .semibold)).foregroundStyle(Palette.textTertiary)
                 Spacer()
-                Text("THIS WEEK").font(.system(size: 9, weight: .semibold)).foregroundStyle(Palette.textTertiary)
+                Text("THIS WEEK").font(.system(.caption2, weight: .semibold)).foregroundStyle(Palette.textTertiary)
             }
         }
         .padding(18)
@@ -2003,7 +2205,9 @@ struct RedesignHistoryView: View {
     // MARK: Stat tiles
 
     private var statTiles: some View {
-        HStack(spacing: 10) {
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
+        return layout {
             statTile(value: "\(viewModel.workoutLogEntries.count)", label: "TOTAL", icon: "checkmark.seal.fill", tint: Palette.recovery)
             statTile(value: "\(thisMonthCount)", label: "THIS MONTH", icon: "calendar", tint: appearance.accent)
             statTile(value: "\(viewModel.longestStreak)", label: "BEST STREAK", icon: "flame.fill", tint: appearance.workAccent)
@@ -2013,8 +2217,9 @@ struct RedesignHistoryView: View {
     private func statTile(value: String, label: String, icon: String, tint: Color) -> some View {
         VStack(spacing: 6) {
             Image(systemName: icon).font(.system(size: 15, weight: .semibold)).foregroundStyle(tint)
-            Text(value).font(.system(size: 24, weight: .heavy, design: .rounded)).foregroundStyle(Palette.textPrimary)
-            Text(label).font(.system(size: 9, weight: .bold)).foregroundStyle(Palette.textTertiary).tracking(0.5)
+                .frame(height: 20) // symbols differ in height; keep the tiles level
+            Text(value).font(.system(.title2, design: .rounded, weight: .heavy)).foregroundStyle(Palette.textPrimary)
+            Text(label).font(.system(.caption2, weight: .bold)).foregroundStyle(Palette.textTertiary).tracking(0.5)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 14)
@@ -2038,12 +2243,15 @@ struct RedesignHistoryView: View {
                         .foregroundStyle(Palette.textSecondary)
                         .frame(width: 30, height: 30)
                         .background(Circle().fill(appearance.surfaceRaised))
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel("Previous month")
 
                 Spacer()
                 Text(monthTitle)
-                    .font(.system(size: 12, weight: .bold)).foregroundStyle(Palette.textSecondary).tracking(0.5)
+                    .font(.system(.caption, weight: .bold)).foregroundStyle(Palette.textSecondary).tracking(0.5)
                 Spacer()
 
                 Button { shiftMonth(by: 1) } label: {
@@ -2052,25 +2260,40 @@ struct RedesignHistoryView: View {
                         .foregroundStyle(isCurrentMonth ? Palette.textTertiary.opacity(0.4) : Palette.textSecondary)
                         .frame(width: 30, height: 30)
                         .background(Circle().fill(appearance.surfaceRaised))
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel("Next month")
                 .disabled(isCurrentMonth)
             }
 
-            let columns = Array(repeating: GridItem(.flexible(), spacing: 6), count: 7)
-            LazyVGrid(columns: columns, spacing: 6) {
-                ForEach(Array(daySymbols.enumerated()), id: \.offset) { _, d in
-                    Text(d).font(.system(size: 11, weight: .semibold)).foregroundStyle(Palette.textTertiary)
-                        .frame(maxWidth: .infinity)
+            // Not a LazyVGrid: its estimated height let the last week spill
+            // out of the card while scrolling.
+            let cells = monthCells
+            Grid(horizontalSpacing: 6, verticalSpacing: 6) {
+                GridRow {
+                    ForEach(Array(daySymbols.enumerated()), id: \.offset) { _, d in
+                        Text(d).font(.system(.caption2, weight: .semibold)).foregroundStyle(Palette.textTertiary)
+                            .frame(maxWidth: .infinity)
+                            .accessibilityHidden(true)
+                    }
                 }
-                ForEach(Array(monthCells.enumerated()), id: \.offset) { _, day in
-                    if let day {
-                        dayCell(day)
-                    } else {
-                        Color.clear.frame(maxWidth: .infinity, minHeight: 34)
+                ForEach(Array(stride(from: 0, to: cells.count, by: 7)), id: \.self) { start in
+                    GridRow {
+                        ForEach(start..<(start + 7), id: \.self) { index in
+                            if index < cells.count, let day = cells[index] {
+                                dayCell(day)
+                            } else {
+                                Color.clear.frame(maxWidth: .infinity).frame(height: 34)
+                                    .accessibilityHidden(true)
+                            }
+                        }
                     }
                 }
             }
+            // Seven fixed columns: cap growth like the system calendar does.
+            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         }
         .padding(16)
         .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(appearance.surface))
@@ -2097,14 +2320,19 @@ struct RedesignHistoryView: View {
                         .foregroundStyle(.black)
                 } else {
                     Text("\(day)")
-                        .font(.system(size: 13, weight: today ? .heavy : .medium))
+                        .font(.system(.footnote, weight: today ? .heavy : .medium))
                         .foregroundStyle(future ? Palette.textTertiary : (today ? appearance.accent : Palette.textSecondary))
                 }
             }
+            .frame(maxWidth: .infinity)
             .frame(height: 34)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .disabled(workout == nil)
+        .accessibilityLabel("\(dateFor(day).formatted(.dateTime.weekday(.wide).day().month(.wide)))\(today ? ", today" : "")")
+        .accessibilityValue(workout == nil ? "" : "Workout completed")
+        .accessibilityHint(workout == nil ? "" : "Opens the workout")
     }
 
     // MARK: Performance trend
@@ -2116,7 +2344,7 @@ struct RedesignHistoryView: View {
                 VStack(alignment: .leading, spacing: 12) {
                     HStack {
                         Text("PERFORMANCE TREND")
-                            .font(.system(size: 12, weight: .bold)).foregroundStyle(Palette.textSecondary).tracking(0.5)
+                            .font(.system(.caption, weight: .bold)).foregroundStyle(Palette.textSecondary).tracking(0.5)
                         Spacer()
                         if loggedModalities.count > 1 {
                             Picker("", selection: Binding(
@@ -2131,7 +2359,7 @@ struct RedesignHistoryView: View {
                     }
                     perfChart(points: points, modality: modality)
                     Text("\(modality.rawValue) • \(modality.performanceMetric.label) (\(unitLabel(for: modality)))")
-                        .font(.system(size: 11)).foregroundStyle(Palette.textTertiary)
+                        .font(.system(.caption2)).foregroundStyle(Palette.textTertiary)
                 }
                 .padding(16)
                 .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(appearance.surface))
@@ -2176,7 +2404,7 @@ struct RedesignHistoryView: View {
             }
         } else {
             Text("Log at least two \(modality.rawValue) sessions to see your trend.")
-                .font(.system(size: 13)).foregroundStyle(Palette.textSecondary)
+                .font(.system(.footnote)).foregroundStyle(Palette.textSecondary)
                 .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 8)
         }
 #else

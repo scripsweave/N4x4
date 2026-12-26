@@ -26,7 +26,8 @@ extension XCTestCase {
     }
 
     var reviewLaunchArguments: [String] {
-        ["-hasCompletedOnboarding", "YES",
+        ["-disableSeasonalShows",
+         "-hasCompletedOnboarding", "YES",
          "-hasSeenHRSourcesAnnouncement", "YES",
          "-hasSeenWatchUpgradePrompt", "YES",
          "-healthKitEnabled", "NO", "-healthKitUserOptedOut", "YES",
@@ -859,5 +860,76 @@ extension N4x4UITests {
         XCTAssertTrue((picker.value as? String)?.contains("Unavailable voice") == true || picker.label.contains("Unavailable voice"))
         XCTAssertEqual(app.alerts.count, 0)
         keepScreenshot("Audio voices - unavailable fallback during workout", app: app)
+    }
+}
+
+extension N4x4UITests {
+    func testMinimizedPausedWorkoutReturnsWithoutResuming() {
+        let app = XCUIApplication()
+        app.launchArguments = reviewLaunchArguments + ["-warmupDuration", "0", "-highIntensityDuration", "240"]
+        app.launch()
+        XCTAssertTrue(app.buttons["heart-rate-readiness"].waitForExistence(timeout: 5))
+        keepScreenshot("Home readiness", app: app)
+        app.buttons["START"].tap()
+        app.buttons["PAUSE"].tap()
+        XCTAssertTrue(app.staticTexts["PAUSED"].waitForExistence(timeout: 5))
+        keepScreenshot("Paused workout", app: app)
+        let paused = app.staticTexts["workout-countdown"].value as? String
+        app.buttons["Minimize workout"].tap()
+        let back = app.buttons["return-to-workout"]
+        XCTAssertTrue(back.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["START"].exists, "START must not be offered during a workout")
+        keepScreenshot("Minimized workout", app: app)
+        back.tap()
+        XCTAssertTrue(app.buttons["RESUME"].waitForExistence(timeout: 5), "Returning must not resume")
+        XCTAssertEqual(app.staticTexts["workout-countdown"].value as? String, paused)
+        app.buttons["FINISH"].tap()
+        app.alerts["Finish workout?"].buttons["Discard Workout"].tap()
+        XCTAssertTrue(app.buttons["START"].waitForExistence(timeout: 5))
+    }
+
+    func testOnboardingSetsBeginnerPlan() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-disableSeasonalShows", "-hasSeenHRSourcesAnnouncement", "YES",
+                               "-hasSeenWatchUpgradePrompt", "YES", "-healthKitEnabled", "NO"]
+        app.launch()
+        if !app.buttons["Show me how it works"].waitForExistence(timeout: 5) {
+            // An earlier test left onboarding completed: replay it.
+            app.buttons["Settings"].tap()
+            let replay = app.buttons["Replay Onboarding"]
+            reveal(replay, in: app)
+            replay.tap()
+        }
+        XCTAssertTrue(app.buttons["Show me how it works"].waitForExistence(timeout: 5))
+        app.buttons["Skip intro, get started →"].tap()
+        let next = app.buttons.matching(NSPredicate(format: "label IN %@", ["Continue", "Skip"]))
+        XCTAssertTrue(app.staticTexts["How will you train?"].waitForExistence(timeout: 5))
+        reveal(next.firstMatch, in: app)
+        next.firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Where are you starting?"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Continue"].isEnabled)
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "New to intervals")).firstMatch.tap()
+        keepScreenshot("Onboarding experience", app: app)
+        app.buttons["Continue"].tap()
+        XCTAssertTrue(app.staticTexts["Let's personalize your training"].waitForExistence(timeout: 5))
+        app.buttons["Continue"].tap()
+        XCTAssertTrue(app.staticTexts["Pick your training days"].waitForExistence(timeout: 5))
+        app.buttons["Skip"].tap()
+        XCTAssertTrue(app.staticTexts["How should we guide you?"].waitForExistence(timeout: 5))
+        keepScreenshot("Onboarding audio", app: app)
+        app.buttons["Continue"].tap()
+        XCTAssertTrue(app.buttons["Enable Notifications"].waitForExistence(timeout: 5))
+        app.buttons["Skip"].tap()
+        XCTAssertTrue(app.staticTexts["Connect to Apple Health"].waitForExistence(timeout: 5))
+        app.buttons["Skip"].tap()
+        XCTAssertTrue(app.staticTexts["See your heart rate live"].waitForExistence(timeout: 5))
+        keepScreenshot("Onboarding heart rate", app: app)
+        reveal(next.firstMatch, in: app)
+        next.firstMatch.tap()
+        app.buttons["Go to Home"].tap()
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "2 intervals")).firstMatch
+            .waitForExistence(timeout: 5))
+        keepScreenshot("Home after beginner onboarding", app: app)
+        app.terminate()
     }
 }

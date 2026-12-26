@@ -77,8 +77,8 @@ private let beginnerTips: [Tip] = [
         body: "You don't need to complete all 4 sets on day one. Start with two 4-minute intervals and add one set per week. Building gradually prevents burnout and injury."),
     Tip(icon: "bicycle",                title: "Choose the Right Activity",
         body: "Running is high-impact and can cause shin splints for beginners. A stationary bike or elliptical at high incline lets you hit the same heart rates with far less joint stress while you build your base."),
-    Tip(icon: "flame.fill",             title: "Always Warm Up for 10 Minutes",
-        body: "Never jump straight into a 4×4. Spend at least 10 minutes doing a very light version of your exercise first. This wakes up your lungs, raises core temperature, and lubricates your joints before the real effort begins."),
+    Tip(icon: "flame.fill",             title: "Never Skip the Warm-Up",
+        body: "Never jump straight into a 4×4. N4x4 starts with a 5-minute warm-up: use it for a very light version of your exercise, building gradually. Still cold or stiff? Take up to 10 minutes — you can lengthen it in Settings → Intervals & Durations."),
     Tip(icon: "calendar.badge.checkmark", title: "Once a Week is Enough to Start",
         body: "Begin with just one session per week. Once your body stops feeling crushed the next day, add a second. Two sessions a week deliver massive cardiovascular improvements without the injury risk of doing more."),
 ]
@@ -125,8 +125,6 @@ struct TipsView: View {
 
             ScrollView {
                 VStack(spacing: 0) {
-                    Color.clear.frame(height: 72) // space for floating header
-
                     // Mode grid
                     modeGrid
                         .padding(.horizontal, 20)
@@ -164,36 +162,39 @@ struct TipsView: View {
                     .animation(.easeInOut(duration: 0.25), value: selectedMode)
                 }
             }
-
-            // Floating header
-            HStack {
-                HStack(spacing: 8) {
-                    Image(systemName: selectedMode.icon)
-                        .font(.system(size: 16, weight: .bold))
-                        .foregroundStyle(selectedMode.accentColor)
-                        .animation(.easeInOut(duration: 0.25), value: selectedMode)
-                    Text("4×4 Training Guide")
-                        .font(.system(size: 18, weight: .bold, design: .rounded))
-                        .foregroundStyle(.white)
-                }
-                Spacer()
-                if !embedded {
-                    Button("Done") { dismiss() }
-                        .font(.headline)
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 7)
-                        .background(.ultraThinMaterial, in: Capsule())
-                }
-            }
-            .padding(.horizontal, 20)
-            .padding(.top, 16)
-            .padding(.bottom, 12)
-            .background(.ultraThinMaterial.opacity(0.55))
+            // An inset, not an overlay, so larger text can grow the header.
+            .safeAreaInset(edge: .top, spacing: 0) { floatingHeader }
         }
         .onAppear {
             selectedModality = TrainingModality(rawValue: preferredModalityRaw)
         }
+    }
+
+    private var floatingHeader: some View {
+        HStack {
+            HStack(spacing: 8) {
+                Image(systemName: selectedMode.icon)
+                    .font(.system(size: 16, weight: .bold))
+                    .foregroundStyle(selectedMode.accentColor)
+                    .animation(.easeInOut(duration: 0.25), value: selectedMode)
+                Text("4×4 Training Guide")
+                    .font(.system(.title3, design: .rounded, weight: .bold))
+                    .foregroundStyle(.white)
+            }
+            Spacer()
+            if !embedded {
+                Button("Done") { dismiss() }
+                    .font(.headline)
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 7)
+                    .background(.ultraThinMaterial, in: Capsule())
+            }
+        }
+        .padding(.horizontal, 20)
+        .padding(.top, 16)
+        .padding(.bottom, 12)
+        .background(.ultraThinMaterial.opacity(0.55))
     }
 
     // MARK: - Mode grid (2 × 2)
@@ -212,7 +213,7 @@ struct TipsView: View {
                             .font(.system(size: 20, weight: .semibold))
                             .foregroundStyle(isSelected ? mode.accentColor : .white.opacity(0.5))
                         Text(mode.label)
-                            .font(.system(size: 12, weight: .semibold))
+                            .font(.system(.caption, weight: .semibold))
                             .foregroundStyle(isSelected ? .white : .white.opacity(0.5))
                     }
                     .frame(maxWidth: .infinity)
@@ -249,7 +250,7 @@ struct TipsView: View {
                 repeatBadge
                 connector
                 protocolStep(icon: "figure.walk.motion", color: .cyan,
-                             label: "Cool-down", detail: "5 minutes · Light movement", isLast: true)
+                             label: "Cool-down", detail: "3 minutes · Light movement", isLast: true)
             }
             .padding(18)
             .background(Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 16))
